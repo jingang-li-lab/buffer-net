@@ -1,0 +1,77 @@
+name,smiles,category,in_stock,pKa,dH_kJmol,dCp_JKmol,pKa_source,ph_low,ph_high,note
+Tris,C(C(CO)(CO)N)O,biological buffer,1,8.072,47.45,-59.0,Goldberg2002,7.0,9.0,
+AMP,CC(C)(CO)N,biological buffer,1,9.694,54.05,-21.0,Goldberg2002,9.0,10.5,
+AMPD,CC(CO)(CO)N,biological buffer,1,8.801,49.85,-44.0,Goldberg2002,7.8,9.7,
+AMPSO,CC(C)(CO)NCC(CS(=O)(=O)O)O,biological buffer,1,9.138,43.19,-61.0,Goldberg2002,8.3,9.7,
+Gly-Gly,C(C(=O)NCC(=O)O)N,biological buffer,1,8.265,43.4,-16.0,Goldberg2002,7.5,8.9,
+BTP,C(CNC(CO)(CO)CO)CNC(CO)(CO)CO,biological buffer,1,9.1,,,Goldberg2002,6.3,9.5,pK2 (upper amine)
+TAPS,C(CNC(CO)(CO)CO)CS(=O)(=O)O,biological buffer,1,8.44,40.4,15.0,Goldberg2002,7.7,9.1,
+Tricine,C(C(=O)O)NC(CO)(CO)CO,biological buffer,1,8.135,31.37,-53.0,Goldberg2002,7.4,8.8,
+ACES,C(CS(=O)(=O)O)NCC(=O)N,biological buffer,1,6.847,30.43,-49.0,Goldberg2002,6.1,7.5,
+Bicine,C(CO)N(CCO)CC(=O)O,biological buffer,1,8.334,26.34,0.0,Goldberg2002,7.6,9.0,
+BES,C(CO)N(CCO)CCS(=O)(=O)O,biological buffer,0,7.187,24.25,-2.0,Goldberg2002,6.4,7.8,
+DIPSO,C(CO)N(CCO)CC(CS(=O)(=O)O)O,biological buffer,0,7.576,30.18,42.0,Goldberg2002,7.0,8.2,
+MOPSO,C1COCCN1CC(CS(=O)(=O)O)O,biological buffer,0,6.9,25.0,38.0,Goldberg2002,6.2,7.6,
+MOPS,C1COCCN1CCCS(=O)(=O)O,biological buffer,0,7.184,21.1,25.0,Goldberg2002,6.5,7.9,
+Bis-Tris,C(CO)N(CCO)C(CO)(CO)CO,biological buffer,0,6.484,28.4,27.0,Goldberg2002,5.8,7.2,
+HEPES,C1CN(CCN1CCO)CCS(=O)(=O)O,biological buffer,0,7.564,20.4,47.0,Goldberg2002,6.8,8.2,
+HEPPS,C1CN(CCN1CCCS(=O)(=O)O)CCO,biological buffer,0,7.957,21.3,48.0,Goldberg2002,7.6,8.6,
+CHES,C1CCC(CC1)NCCS(=O)(=O)O,biological buffer,0,9.394,39.55,9.0,Goldberg2002,8.6,10.0,
+TES,C(CS(=O)(=O)O)NC(CO)(CO)CO,biological buffer,0,7.55,32.13,0.0,Goldberg2002,6.8,8.2,
+POPSO,C1CN(CCN1CC(CS(=O)(=O)O)O)CC(CS(=O)(=O)O)O,biological buffer,0,8.0,,,Goldberg2002,7.2,8.5,approximate pK only
+ADA,C(C(=O)N)N(CC(=O)O)CC(=O)O,biological buffer,0,6.844,12.23,-144.0,Goldberg2002,6.0,7.2,
+PIPES,C1CN(CCN1CCS(=O)(=O)O)CCS(=O)(=O)O,biological buffer,0,7.141,11.2,22.0,Goldberg2002,6.1,7.5,
+MES,C1COCCN1CCS(=O)(=O)O,biological buffer,0,6.27,14.8,5.0,Goldberg2002,5.5,6.7,
+HEPPSO,C1CN(CCN1CCO)CC(CS(=O)(=O)O)O,biological buffer,0,8.042,23.7,47.0,Goldberg2002,7.1,8.5,
+CAPS,OS(=O)(=O)CCCNC1CCCCC1,Good's-type buffer,0,10.499,48.1,57.0,Goldberg2002,9.7,11.1,
+CAPSO,OS(=O)(=O)CC(O)CNC1CCCCC1,Good's-type buffer,0,9.825,46.67,21.0,Goldberg2002,8.9,10.3,
+TAPSO,OCC(CO)(CO)NCC(O)CS(=O)(=O)O,Good's-type buffer,0,7.635,39.09,-16.0,Goldberg2002,7.0,8.2,
+TABS,OCC(CO)(CO)NCCCCS(=O)(=O)O,Good's-type buffer,0,8.9,,,vendor,8.2,9.6,Sigma/Dojindo nominal pKa
+CABS,OS(=O)(=O)CCCCNC1CCCCC1,Good's-type buffer,0,10.7,,,vendor,10.0,11.4,Sigma/Dojindo nominal pKa
+MOBS,OS(=O)(=O)CCCCN1CCOCC1,Good's-type buffer,0,7.6,,,vendor,6.9,8.3,Sigma/Dojindo nominal pKa
+Homotaurine,NCCCS(=O)(=O)O,Good's-type buffer,0,10.2,,,Goldberg2002,,,
+Glycinamide,NCC(N)=O,Good's-type buffer,1,8.04,42.9,,Goldberg2002,,,
+Gly-Gly-Gly,NCC(=O)NCC(=O)NCC(=O)O,Good's-type buffer,0,8.09,41.7,,Goldberg2002,,,
+Imidazole,c1cn[nH]c1,Good's-type buffer,0,6.993,36.64,-9.0,Goldberg2002,6.2,7.8,
+2-Methylimidazole,Cc1ncc[nH]1,Good's-type buffer,0,8.01,36.8,,Goldberg2002,,,
+N-Ethylmorpholine,CCN1CCOCC1,amine,0,7.77,27.4,,Goldberg2002,,,
+MEA,NCCO,amino alcohol,0,9.498,50.52,26.0,Goldberg2002,,,
+DEA,OCCNCCO,amino alcohol,0,8.883,42.08,36.0,Goldberg2002,,,
+TEA,OCCN(CCO)CCO,amino alcohol,0,7.762,33.6,50.0,Goldberg2002,7.3,8.3,
+MDEA,CN(CCO)CCO,amino alcohol,0,8.52,,,literature,,,verify
+DMEA,CN(C)CCO,amino alcohol,0,9.23,,,literature,,,verify
+DEEA,CCN(CC)CCO,amino alcohol,0,9.75,,,literature,,,verify
+MMEA,CNCCO,amino alcohol,0,9.85,,,literature,,,verify
+AEPD,CCC(N)(CO)CO,amino alcohol,0,8.8,,,vendor,,,Sigma nominal pKa
+Serinol,NC(CO)CO,amino alcohol,0,8.7,,,estimate,,,verify
+2-Amino-1-butanol,CCC(N)CO,amino alcohol,0,9.52,,,literature,,,verify
+3-Amino-1-propanol,NCCCO,amino alcohol,0,9.96,,,literature,,,verify
+1-Amino-2-propanol,CC(O)CN,amino alcohol,0,9.45,,,literature,,,verify
+DIPA,CC(O)CNCC(C)O,amino alcohol,0,8.88,,,literature,,,verify
+TBAE,CC(C)(C)NCCO,amino alcohol,0,10.0,,,estimate,,,verify
+AEEA,NCCNCCO,amino alcohol,0,9.8,,,estimate,,,upper amine pK; verify
+Meglumine,CNCC(O)C(O)C(O)C(O)CO,amino alcohol,0,9.52,,,literature,,,verify
+2-Piperidineethanol,OCCC1CCCCN1,amino alcohol,0,10.4,,,estimate,,,verify
+HEP,OCCN1CCNCC1,amino alcohol,0,9.1,,,estimate,,,upper amine pK; verify
+N-Methyl-AMPD,CNC(C)(CO)CO,amino alcohol,0,9.2,,,estimate,,,verify
+2-Amino-2-methyl-1-butanol,CCC(C)(N)CO,amino alcohol,0,9.8,,,estimate,,,verify
+Glycine,NCC(=O)O,amino acid,0,9.78,44.2,-57.0,Goldberg2002,8.8,10.6,
+Histidine,NC(Cc1cnc[nH]1)C(=O)O,amino acid,0,9.34,43.8,-233.0,Goldberg2002,,,amino pK3
+L-Cysteine,NC(CS)C(=O)O,amino acid,0,8.36,36.1,-66.0,Goldberg2002,,,mixed thiol/amine pK
+Sarcosine,CNCC(=O)O,amino acid,0,10.01,,,literature,,,verify
+Alanine,CC(N)C(=O)O,amino acid,0,9.87,,,literature,,,verify
+beta-Alanine,NCCC(=O)O,amino acid,0,10.24,,,literature,,,verify
+Taurine,NCCS(=O)(=O)O,amino acid,0,9.06,,,literature,,,verify
+N-Methyltaurine,CNCCS(=O)(=O)O,amino acid,0,9.4,,,estimate,,,verify
+Proline,OC(=O)C1CCCN1,amino acid,0,10.64,,,literature,,,verify
+Serine,NC(CO)C(=O)O,amino acid,0,9.21,,,literature,,,verify
+Aib,CC(C)(N)C(=O)O,amino acid,0,10.21,,,literature,,,verify
+Lysine,NCCCCC(N)C(=O)O,amino acid,0,10.53,,,literature,,,epsilon-amine pK; verify
+Arginine,NC(=N)NCCCC(N)C(=O)O,amino acid,0,9.04,,,literature,,,alpha-amine pK; verify
+"N,N-Diethylglycine",CCN(CC)CC(=O)O,amino acid,0,10.5,,,estimate,,,verify
+Piperazine,C1CNCCN1,amine,0,9.731,42.89,75.0,Goldberg2002,,,pK2 (upper amine)
+2-Methylpiperazine,CC1CNCCN1,amine,0,9.6,,,estimate,,,upper amine pK; verify
+Morpholine,C1COCCN1,amine,0,8.49,,,literature,,,verify
+Ethylenediamine,NCCN,amine,0,9.93,,,literature,,,upper amine pK; verify
+DETA,NCCNCCN,amine,0,9.94,,,literature,,,upper amine pK; verify
+"2-Methyl-1,2-propanediamine",CC(C)(N)CN,amine,0,10.0,,,estimate,,,upper amine pK; verify

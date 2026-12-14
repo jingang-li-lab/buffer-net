@@ -1,0 +1,65 @@
+<?xml version='1.0' encoding='iso-8859-1'?>
+<svg version='1.1' baseProfile='full'
+              xmlns='http://www.w3.org/2000/svg'
+                      xmlns:rdkit='http://www.rdkit.org/xml'
+                      xmlns:xlink='http://www.w3.org/1999/xlink'
+                  xml:space='preserve'
+width='150px' height='150px' viewBox='0 0 150 150'>
+<!-- END OF HEADER -->
+<rect style='opacity:1.0;fill:#FFFFFF;stroke:none' width='150.0' height='150.0' x='0.0' y='0.0'> </rect>
+<ellipse cx='82.7' cy='92.2' rx='14.8' ry='14.8' class='atom-1'  style='fill:#9999E5;fill-rule:evenodd;stroke:#9999E5;stroke-width:1.0px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1' />
+<path class='bond-0 atom-0 atom-1' d='M 19.8,112.6 L 82.7,92.2' style='fill:none;fill-rule:evenodd;stroke:#E5E5E5;stroke-width:3.9px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1' />
+<path class='bond-1 atom-1 atom-2' d='M 82.7,92.2 L 97.9,21.4' style='fill:none;fill-rule:evenodd;stroke:#E5E5E5;stroke-width:3.9px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1' />
+<path class='bond-2 atom-1 atom-3' d='M 82.7,92.2 L 130.2,135.0' style='fill:none;fill-rule:evenodd;stroke:#E5E5E5;stroke-width:3.9px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1' />
+<path class='atom-0' d='M 8.5 112.6
+L 11.6 109.5
+L 7.5 108.7
+L 8.1 106.6
+L 11.9 108.5
+L 11.3 104.3
+L 13.6 104.3
+L 12.9 108.4
+L 16.7 106.7
+L 17.4 108.7
+L 13.3 109.4
+L 16.2 112.6
+L 14.4 113.9
+L 12.4 110.0
+L 10.3 113.9
+L 8.5 112.6
+' fill='#191919'/>
+<path class='atom-2' d='M 94.2 17.7
+L 97.3 14.5
+L 93.2 13.7
+L 93.8 11.6
+L 97.6 13.5
+L 97.1 9.4
+L 99.3 9.4
+L 98.7 13.5
+L 102.5 11.7
+L 103.1 13.7
+L 99.0 14.5
+L 101.9 17.6
+L 100.1 18.9
+L 98.1 15.0
+L 96.0 18.9
+L 94.2 17.7
+' fill='#191919'/>
+<path class='atom-3' d='M 133.6 139.4
+L 136.7 136.2
+L 132.6 135.4
+L 133.2 133.3
+L 137.0 135.2
+L 136.4 131.1
+L 138.7 131.1
+L 138.0 135.2
+L 141.9 133.4
+L 142.5 135.4
+L 138.4 136.2
+L 141.3 139.3
+L 139.5 140.6
+L 137.5 136.7
+L 135.4 140.6
+L 133.6 139.4
+' fill='#191919'/>
+</svg>

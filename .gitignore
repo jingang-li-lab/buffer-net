@@ -12,3 +12,5 @@ wheels/
 data/legacy/
 
 *.DS_Store
+
+legacy/
