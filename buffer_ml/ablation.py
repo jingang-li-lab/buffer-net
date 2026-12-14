@@ -27,6 +27,7 @@ from xgboost import XGBRegressor
 
 from .config import MODEL_LABELS, MODELS, RESULTS, SEED, TEST_SIZE
 from .ml import load_dataset, vector_rmse
+from .plots import COLORS, subplots
 
 OUT = RESULTS / "ml" / "ablation"
 
@@ -75,19 +76,6 @@ def evaluate(name, params, data):
 PARAM_LABELS = {"epsilon": "$\\epsilon$", "gamma": "$\\gamma$", "alpha": "$\\alpha$", "n_restarts_optimizer": "n_restarts"}
 
 
-def plot_style():
-    plt.rcParams.update({
-        "font.size": 7, "font.family": "sans-serif", "font.sans-serif": "Arial", "font.weight": "normal",
-        "mathtext.fontset": "custom", "mathtext.rm": "Arial", "mathtext.it": "Arial:italic",
-        "axes.labelpad": 2, "axes.labelsize": 8,
-        "legend.fontsize": 6, "legend.frameon": False, "legend.labelspacing": 0.2, "legend.handlelength": 1.5,
-        "legend.columnspacing": 1,
-        "savefig.bbox": "tight", "savefig.pad_inches": 0.02, "savefig.dpi": 600,
-        "xtick.direction": "in", "ytick.direction": "in", "xtick.major.size": 3, "ytick.major.size": 3,
-        "axes.formatter.limits": (-2, 3),
-    })
-
-
 def fmt(v):
     try:
         return f"{float(v):g}"
@@ -96,27 +84,23 @@ def fmt(v):
 
 
 def plot_ablation(df, name):
-    """One column per ablated parameter; bars = train / test vector RMSE.
-    The dashed red line marks the test RMSE of the BASE configuration."""
+    """One column per ablated parameter; bars = train / test vector RMSE."""
     df = df[df["model"] == name]
-    base = df[df["param"] == "BASE"].iloc[0]
     params = [p for p in df["param"].unique() if p != "BASE"]
-    fig, axes = plt.subplots(1, len(params), figsize=(1.45 * len(params), 1.6), sharey="row",
-                             squeeze=False, constrained_layout=True)
+    fig, axes = subplots(1, len(params), wspace=0.3, sharey="row", squeeze=False)
     for j, param in enumerate(params):
         sub = df[df["param"] == param]
         ax = axes[0, j]
         ax.grouped_bar({"Train": sub["train_rmse"].to_numpy(), "Test": sub["test_rmse"].to_numpy()},
-                       tick_labels=[fmt(v) for v in sub["value"]], colors=["#9DBAD2", "#FE9C9D"], edgecolor="black",
+                       tick_labels=[fmt(v) for v in sub["value"]], colors=COLORS[:2], edgecolor="black",
                        linewidth=0.5)
-        ax.axhline(base["test_rmse"], color="tab:red", linestyle="--", linewidth=0.8, zorder=0)
         ax.tick_params(axis="x", length=0)
         ax.set_xlabel(PARAM_LABELS.get(param, param))
         if j == 0:
             ax.set_ylabel("RMSE (SD units)")
     axes[0, 0].legend(ncol=2, loc="upper left")
-    fig.suptitle(MODEL_LABELS[name], fontsize=8)
-    fig.savefig(OUT / f"{name}.png", dpi=600, bbox_inches="tight")
+    axes[0, -1].text(0.95, 0.95, MODEL_LABELS[name], transform=axes[0, -1].transAxes, ha="right", va="top")
+    fig.savefig(OUT / f"{name}.png")
     plt.close(fig)
 
 
@@ -147,9 +131,7 @@ def run(models=MODELS):
         old = pd.read_csv(path)
         all_df = pd.concat([old[~old["model"].isin(models)], all_df], ignore_index=True)
     all_df.to_csv(path, index=False)
-    with plt.rc_context():      # the figure style must not leak into the other stages
-        plot_style()
-        for name in models:
-            plot_ablation(all_df, name)
+    for name in models:
+        plot_ablation(all_df, name)
     table = pd.DataFrame(all_df)
     return table.loc[table["param"] == "BASE", ["model", "train_rmse", "test_rmse", "cv_rmse"]].set_index("model")

@@ -20,6 +20,7 @@ from tqdm import tqdm
 
 from buffer_ml import ablation, compare, delta_learning, ml, simulation
 from buffer_ml.config import MODELS, RESULTS
+from buffer_ml.plots import plot_style
 
 DisableLog("rdApp.*")
 for name in ("shap", "matplotlib.font_manager"):   # background-sample and missing-font notices
@@ -43,6 +44,7 @@ def main():
     parser.add_argument("stages", nargs="*", choices=STAGES, metavar="stage", help=f"any of {STAGES} (default: all)")
     parser.add_argument("--models", nargs="+", choices=MODELS, default=MODELS, help="models of the ml / ablation stages")
     args = parser.parse_args()
+    plot_style()
     for stage in tqdm([s for s in STAGES if s in (args.stages or STAGES)], desc="pipeline"):
         STAGE_FUNCS[stage](args.models)
     print(f"Results in {RESULTS}/")

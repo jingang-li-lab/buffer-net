@@ -19,7 +19,7 @@ Pareto (scheme C): the measured front = measured buffers not beaten in both obje
   P_dominates  = P(some untested buffer beats a front member by > EPS in both Q and D)
   The first counts trade-offs (e.g. more uptake, less regeneration), the second only clear improvements.
 Output (results/delta_learning/): parity.png (measured vs model and corrected, both objectives),
-  pareto.png (corrected Q vs D of the 145 candidates and the measured front), predictions.csv.
+  pareto.png (corrected Q vs D of the 145 candidates and the measured buffers), predictions.csv.
 """
 from types import SimpleNamespace
 
@@ -28,17 +28,23 @@ import numpy as np
 import openpyxl
 import pandas as pd
 from adjustText import adjust_text
+from matplotlib.colors import Normalize
+from matplotlib.lines import Line2D
+from rdkit import Chem
 from scipy.optimize import curve_fit
 from tqdm import tqdm
 
 from .candidates import load_candidates, xlsx_table
 from .config import DATABASE_CSV, EXPERIMENTS_XLSX, RESULTS
+from .plots import CMAP, COLORS, TYPE_MARKERS, buffer_type, colorbar, subplots, type_handles
 from .simulation import PH_SET, T1, T2, heat
 
 OUT = RESULTS / "delta_learning"
 # per objective: measurement noise (placeholder until replicates exist) = EPS, prior SD of the offset, GP amplitudes
-OBJ = {"Q": {"noise": 0.03, "off": 0.1, "tau": [0.03, 0.06, 0.12, 0.24], "label": "CO$_2$ uptake (mol/L)"},
-       "D": {"noise": 0.001, "off": 0.005, "tau": [0.001, 0.002, 0.004, 0.008], "label": "|dpH/dT| (K$^{-1}$)"}}
+OBJ = {"Q": {"noise": 0.03, "off": 0.1, "tau": [0.03, 0.06, 0.12, 0.24], "label": "CO$_2$ uptake (mol L$^{-1}$)", "unit": 1,
+             "sym": ("$Q$", "(mol L$^{-1}$)")},
+       "D": {"noise": 0.001, "off": 0.005, "tau": [0.001, 0.002, 0.004, 0.008], "label": "|dpH/d$T$| (10$^{-2}$ K$^{-1}$)", "unit": 100,
+             "sym": ("|dpH/d$T$|", "(10$^{-2}$ K$^{-1}$)")}}
 LS = [0.5, 1.0, 2.0]
 N_SAMPLES = 4000
 
@@ -106,53 +112,56 @@ def corrected_samples(c, m, y, o, rng):
 
 def parity_plot(meas, model, pred):
     """Measured vs model alone and vs corrected (fit on all data), one panel per objective."""
-    fig, axes = plt.subplots(1, 2, figsize=(9, 4.5), layout="constrained")
+    fig, axes = subplots(1, 2)
     for ax, k in zip(axes, OBJ):
-        names = list(meas[k])
-        x, b, p = np.array(list(meas[k].values())), model[k], pred[k]
+        u = OBJ[k]["unit"]                     # plotting unit
+        x, b, p = u * np.array(list(meas[k].values())), u * model[k], u * pred[k]
         def rmse(a, x=x):
             return np.sqrt(np.mean((a - x) ** 2))
         lim = [min(x.min(), b.min(), p.min()), max(x.max(), b.max(), p.max())]
         lim = [lim[0] - 0.06 * (lim[1] - lim[0]), lim[1] + 0.06 * (lim[1] - lim[0])]
-        ax.plot(lim, lim, color="0.6", lw=0.8, zorder=0)
-        ax.vlines(x, b, p, color="0.75", lw=1, zorder=1)
-        ax.scatter(x, b, s=40, facecolor="white", edgecolor="0.45", zorder=2, label=f"equilibrium model   RMSE {rmse(b):.3g}")
-        ax.scatter(x, p, s=40, color="tab:blue", zorder=3, label=f"+ delta learning   RMSE {rmse(p):.3g}")
-        texts = [ax.text(xi, yi, n, fontsize=7.5) for n, xi, yi in zip(names, x, p)]
-        ax.set(xlim=lim, ylim=lim, aspect="equal", xlabel=f"measured {OBJ[k]['label']}",
-               ylabel=f"predicted {OBJ[k]['label']}")
-        ax.legend(loc="upper left", fontsize=7.5, frameon=False)
-        adjust_text(texts, x=x, y=p, ax=ax, expand=(1.5, 1.8), arrowprops={"arrowstyle": "-", "color": "0.5", "lw": 0.5})
-        for side in ("top", "right"):
-            ax.spines[side].set_visible(False)
-    fig.savefig(OUT / "parity.png", dpi=200)
+        ax.plot(lim, lim, "k--", lw=0.6, zorder=0)
+        ax.vlines(x, b, p, color="0.7", lw=0.5, zorder=1)
+        ax.scatter(x, b, s=12, facecolor="white", edgecolor="0.5", lw=0.5, zorder=2, label=f"Model ({rmse(b):.2g})")
+        ax.scatter(x, p, s=12, color=COLORS[0], edgecolor="black", lw=0.3, zorder=3,
+                   label=f"Corrected ({rmse(p):.2g})")
+        sym, unit = OBJ[k]["sym"]
+        ax.set(xlim=lim, ylim=lim, xlabel=f"{sym}$_\\mathrm{{meas}}$ {unit}", ylabel=f"{sym}$_\\mathrm{{pred}}$ {unit}")
+        ax.legend(loc="lower right", title="RMSE", alignment="left", title_fontsize=6)
+    fig.savefig(OUT / "parity.png")
     plt.close(fig)
 
 
-def pareto_plot(names, q, d, p_dom, meas_q, meas_d, front, p_miss, p_dom_any):
-    """Corrected Q vs D of the candidates (colour = P(beats a front member in both)), measured buffers, front."""
-    fig, ax = plt.subplots(figsize=(6.5, 4.8), layout="constrained")
-    hot = p_dom >= 0.01
-    ax.scatter(d[~hot], q[~hot], s=12, color="0.75", lw=0, label="candidates (corrected), P < 1 %")
-    sc = ax.scatter(d[hot], q[hot], s=30, c=p_dom[hot], cmap="viridis_r", vmin=0, zorder=2, edgecolor="white", lw=0.4)
-    fig.colorbar(sc, ax=ax, shrink=0.6, label="P(beats a front member in both)")
+def pareto_plot(names, types, q, d, p_dom, meas_q, meas_d, meas_types, p_miss, p_dom_any):
+    """Corrected Q vs D of the candidates (marker = buffer type, colour = P(beats a front member in both)),
+    measured buffers (red)."""
+    fig, ax = subplots()
+    d, meas_d = OBJ["D"]["unit"] * d, {b: OBJ["D"]["unit"] * v for b, v in meas_d.items()}
+    norm = Normalize(0, max(p_dom.max(), 1e-3))
+    for t, mk in TYPE_MARKERS.items():
+        m = types == t
+        if m.any():
+            ax.scatter(d[m], q[m], s=12, c=p_dom[m], cmap=CMAP, norm=norm, marker=mk, edgecolor="black", lw=0.3,
+                       zorder=2)
+    colorbar(ax, plt.cm.ScalarMappable(norm=norm, cmap=CMAP), "P$_\\mathrm{dom}$")
     md, mq = np.array([meas_d[b] for b in meas_q]), np.array(list(meas_q.values()))
-    ax.scatter(md, mq, s=70, marker="*", color="tab:red", zorder=4, label="measured")
-    fd, fq = np.array([meas_d[b] for b in front]), np.array([meas_q[b] for b in front])
-    o = np.argsort(fd)
-    ax.step(np.r_[d.min(), fd[o]], np.r_[fq[o][0], fq[o]], where="pre", color="tab:red", lw=1, ls="--", zorder=3)
-    texts = [ax.text(xi, yi, n, fontsize=7.5, color="tab:red") for n, xi, yi in zip(meas_q, md, mq)]
-    top = np.argsort(-p_dom)[:3]
-    texts += [ax.text(d[i], q[i], names[i], fontsize=7) for i in top if p_dom[i] >= 0.01]
-    adjust_text(texts, ax=ax, expand=(1.4, 1.7), arrowprops={"arrowstyle": "-", "color": "0.5", "lw": 0.5})
-    ax.text(0.02, 0.62, f"measured front: {', '.join(front)}\nP(some untested extends it) = {p_miss:.2f}\n"
-            f"P(some untested beats a front member in both) = {p_dom_any:.2f}",
-            transform=ax.transAxes, va="top", fontsize=8, bbox={"facecolor": "white", "edgecolor": "0.8", "pad": 3})
-    ax.set(xlabel=f"regeneration: {OBJ['D']['label']}", ylabel=f"absorption: {OBJ['Q']['label']}")
-    ax.legend(loc="lower right", fontsize=7.5, frameon=False)
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    fig.savefig(OUT / "pareto.png", dpi=200)
+    for t, mk in TYPE_MARKERS.items():
+        m = meas_types == t
+        if m.any():
+            ax.scatter(md[m], mq[m], s=16, marker=mk, color="tab:red", edgecolor="black", lw=0.3, zorder=4)
+    texts = [ax.text(xi, yi, n, fontsize=4, color="tab:red") for n, xi, yi in zip(meas_q, md, mq)]
+    texts += [ax.text(d[i], q[i], names[i], fontsize=4) for i in np.argsort(-p_dom)[:3] if p_dom[i] >= 0.01]
+    ax.set(xlim=(d.min() - 0.1, d.max() + 0.1), ylim=(q.min() - 0.04, q.max() + 0.25))  # band above the data: legend
+    handles = type_handles(types) + [Line2D([], [], marker="o", ls="", markersize=3.5, markerfacecolor="tab:red",
+                                            markeredgecolor="black", markeredgewidth=0.3, label="Measured")]
+    leg = ax.legend(handles=handles, loc="upper center", ncol=3, handlelength=1, handletextpad=0.4, fontsize=5)
+    note = ax.text(0.97, 0.04, f"P$_\\mathrm{{ext}}$ = {p_miss:.2f}\nP$_\\mathrm{{dom}}$ = {p_dom_any:.2f}",
+                   transform=ax.transAxes, ha="right", va="bottom", fontsize=5)
+    fig.canvas.draw()
+    adjust_text(texts, x=np.r_[d, md], y=np.r_[q, mq], objects=[leg, note], ax=ax, expand=(1.3, 1.6),
+                arrowprops={"arrowstyle": "-", "color": "0.5", "lw": 0.3})
+    ax.set(xlabel=OBJ["D"]["label"], ylabel=OBJ["Q"]["label"])
+    fig.savefig(OUT / "pareto.png")
     plt.close(fig)
 
 
@@ -193,8 +202,9 @@ def run():
     out.iloc[pool, out.columns.get_loc("P_dominates_front")] = dominates.mean(0)
     out.rename_axis("name").sort_values("P_dominates_front", ascending=False).to_csv(OUT / "predictions.csv", float_format="%.4g")
     ml = np.flatnonzero(is_ml)
-    pareto_plot([names[i] for i in ml], mu["Q"][ml], mu["D"][ml], out.P_dominates_front.fillna(0).to_numpy()[ml],
-                meas["Q"], meas["D"], front, p_miss, p_dom_any)
+    types = np.array([buffer_type(Chem.MolFromSmiles(s), n) for n, s in c.smiles.items()])
+    pareto_plot([names[i] for i in ml], types[ml], mu["Q"][ml], mu["D"][ml],
+                out.P_dominates_front.fillna(0).to_numpy()[ml], meas["Q"], meas["D"], types[idx], p_miss, p_dom_any)
 
     rmse = {k: tuple(np.sqrt(np.mean((v[at[k]] - np.array(list(meas[k].values()))) ** 2)) for v in (model[k], mu[k]))
             for k in OBJ}

@@ -1,5 +1,5 @@
-"""Plotting helpers of the ML part: parity plot, buffer type, t-SNE (from the old main.py),
-Taylor diagram (sample.py)."""
+"""Plotting helpers: the common figure style (plot_style, subplots, colorbar), parity plot, buffer type,
+t-SNE (from the old main.py), Taylor diagram (sample.py)."""
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import Normalize
@@ -7,33 +7,72 @@ from sklearn.manifold import TSNE
 
 from .data import ionization_site
 
+CM = 2.54
+AX_W, AX_H = 4.5, 3.5            # cm, every axis of every figure
+CMAP = "PuBu"
+COLORS = ["#9DBAD2", "#FE9C9D", "#98C897", "#9C6BA3", "#F6B26B"]   # categorical (train, test, ...)
 
-def parity_plot(groups, path, title, text):
-    """Scatter of actual vs predicted with a y = x reference line. groups: [(actual, predicted, label, color)]."""
-    fig, ax = plt.subplots(figsize=(5, 5))
+
+def plot_style():
+    """Arial 7 pt, inward ticks, 600 dpi, tight bounding box: set once for the whole pipeline (main.py)."""
+    plt.rcParams.update({
+        "font.size": 7, "font.family": "sans-serif", "font.sans-serif": "Arial", "font.weight": "normal",
+        "mathtext.fontset": "custom", "mathtext.rm": "Arial", "mathtext.it": "Arial:italic",
+        "axes.labelpad": 2, "axes.labelsize": 8,
+        "legend.fontsize": 6, "legend.frameon": False, "legend.labelspacing": 0.2, "legend.handlelength": 1.5,
+        "legend.columnspacing": 1,
+        "savefig.bbox": "tight", "savefig.pad_inches": 0.02, "savefig.dpi": 600,
+        "xtick.direction": "in", "ytick.direction": "in", "xtick.major.size": 3, "ytick.major.size": 3,
+        "axes.formatter.limits": (-2, 3),
+    })
+
+
+def figure(nrows=1, ncols=1, wspace=1.4, hspace=1.2):
+    """Empty figure laid out for an nrows x ncols grid of AX_W x AX_H cm axes, `wspace` / `hspace` cm apart.
+    The figure size follows from the grid; the margins are trimmed on saving (savefig.bbox = tight)."""
+    left, right, bottom, top = 1.5, 0.5, 1.2, 0.5
+    w = left + ncols * AX_W + (ncols - 1) * wspace + right
+    h = bottom + nrows * AX_H + (nrows - 1) * hspace + top
+    fig = plt.figure(figsize=(w / CM, h / CM))
+    fig.subplots_adjust(left=left / w, right=1 - right / w, bottom=bottom / h, top=1 - top / h,
+                        wspace=wspace / AX_W, hspace=hspace / AX_H)
+    return fig
+
+
+def subplots(nrows=1, ncols=1, wspace=1.4, hspace=1.2, **kw):
+    """plt.subplots with AX_W x AX_H cm axes (see figure)."""
+    fig = figure(nrows, ncols, wspace, hspace)
+    return fig, fig.subplots(nrows, ncols, **kw)
+
+
+def colorbar(ax, mappable, label):
+    """Colour bar right of `ax`, outside it, so that the axis keeps its size."""
+    cb = ax.figure.colorbar(mappable, cax=ax.inset_axes([1.03, 0, 0.04, 1]))
+    cb.set_label(label)
+    return cb
+
+
+def parity_plot(groups, path, label, text):
+    """Actual vs predicted with a y = x reference line. groups: [(actual, predicted, legend label, color)]."""
+    fig, ax = subplots()
     allv = np.concatenate([np.concatenate([a, p]) for a, p, _, _ in groups])
     lo, hi = allv.min(), allv.max()
     pad = 0.05 * (hi - lo)
-    ax.plot([lo - pad, hi + pad], [lo - pad, hi + pad], "k--", lw=1, zorder=1)
-    for a, p, label, color in groups:
-        ax.scatter(a, p, s=30, alpha=0.75, color=color, edgecolor="black", linewidth=0.5, label=label, zorder=2)
-    ax.set_xlim(lo - pad, hi + pad)
-    ax.set_ylim(lo - pad, hi + pad)
-    ax.set_aspect("equal")
-    ax.locator_params(nbins=5)
-    ax.set_xlabel("Actual")
-    ax.set_ylabel("Predicted")
-    ax.set_title(title, fontsize=10)
+    ax.plot([lo - pad, hi + pad], [lo - pad, hi + pad], "k--", lw=0.6, zorder=1)
+    for a, p, name, color in groups:
+        ax.scatter(a, p, s=12, color=color, edgecolor="black", linewidth=0.3, label=name, zorder=2)
+    ax.set(xlim=(lo - pad, hi + pad), ylim=(lo - pad, hi + pad), xlabel=f"Actual {label}", ylabel=f"Predicted {label}")
     ax.legend(loc="lower right")
-    ax.text(0.05, 0.95, text, transform=ax.transAxes, va="top", fontsize=10, bbox={"facecolor": "white", "alpha": 0.5, "edgecolor": "black"})
-    ax.grid(linestyle="--", alpha=0.5)
-    fig.tight_layout()
-    fig.savefig(path, dpi=300, bbox_inches="tight")
+    ax.text(0.04, 0.95, text, transform=ax.transAxes, va="top", fontsize=6)
+    fig.savefig(path)
     plt.close(fig)
+
 
 TSNE_EXCLUDE = {"Ammonia"}
 TYPE_MARKERS = {"Primary amine": "o", "Secondary amine": "s", "Tertiary amine": "^", "Aromatic amine": "D",
                 "Phenol": "v", "Carboxylic acid": "P", "Other": "X"}
+TYPE_SHORT = {"Primary amine": "1° amine", "Secondary amine": "2° amine", "Tertiary amine": "3° amine",
+              "Aromatic amine": "Ar amine", "Phenol": "Phenol", "Carboxylic acid": "Acid", "Other": "Other"}
 
 
 def buffer_type(mol, name):
@@ -49,34 +88,32 @@ def tsne_embed(X, seed=0, perplexity=20):
     return TSNE(n_components=2, metric="jaccard", init="pca", perplexity=perplexity, random_state=seed).fit_transform(X > 0)
 
 
-def tsne_plot(emb, abs_err, types, path, xlim, ylim, vmax, title, label="MAE (per entry)"):
+def tsne_plot(emb, abs_err, types, path, xlim, ylim, vmax, title, label="Error"):
     """Scatter of a t-SNE embedding. Marker shape = buffer type, colour = |predicted - actual| of that entry.
     xlim / ylim / vmax are shared between the train and test figures so they are directly comparable."""
-    from matplotlib.lines import Line2D
     types = np.array(types)
-    fig, ax = plt.subplots(figsize=(6, 4.5))
+    fig, ax = subplots()
     norm = Normalize(0, vmax)
     for t, marker in TYPE_MARKERS.items():
         m = types == t
         if m.any():
-            ax.scatter(emb[m, 0], emb[m, 1], c=abs_err[m], cmap="PuBu", norm=norm, marker=marker, s=40,
+            ax.scatter(emb[m, 0], emb[m, 1], c=abs_err[m], cmap=CMAP, norm=norm, marker=marker, s=14,
                        edgecolor="black", linewidth=0.3)
-    cbar = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap="PuBu"), ax=ax, pad=0.02, fraction=0.04)
-    cbar.set_label(label)
-    handles = [Line2D([], [], marker=mk, ls="", markersize=6, markerfacecolor="lightgray", markeredgecolor="black",
-                      markeredgewidth=0.4, label=f"{t} ({(types == t).sum()})")
-               for t, mk in TYPE_MARKERS.items() if (types == t).any()]
-    ax.legend(handles=handles, loc="upper left", bbox_to_anchor=(1.25, 1), fontsize=8, frameon=False,
-              title="Buffer type", title_fontsize=9, alignment="left")
-    ax.set_xlim(xlim)
-    ax.set_ylim(ylim)
-    ax.set_title(title, fontsize=10)
-    ax.set_xlabel("t-SNE 1")
-    ax.set_ylabel("t-SNE 2")
-    ax.set_xticks([])
-    ax.set_yticks([])
-    fig.savefig(path, dpi=300, bbox_inches="tight")
+    colorbar(ax, plt.cm.ScalarMappable(norm=norm, cmap=CMAP), label)
+    ax.legend(handles=type_handles(types), loc="upper center", ncol=3, handlelength=1, handletextpad=0.4, fontsize=5)
+    top = ylim[1] + 0.3 * (ylim[1] - ylim[0])                      # band above the points: legend
+    ax.set(xlim=xlim, ylim=(ylim[0], top), xticks=[], yticks=[], xlabel="t-SNE 1", ylabel="t-SNE 2")
+    ax.set_title(title, fontsize=7)
+    fig.savefig(path)
     plt.close(fig)
+
+
+def type_handles(types, **kw):
+    """Legend entries of the buffer types present in `types` (marker shape, grey fill)."""
+    from matplotlib.lines import Line2D
+    types = np.asarray(types)
+    return [Line2D([], [], marker=mk, ls="", markersize=3.5, markerfacecolor="lightgray", markeredgecolor="black",
+                   markeredgewidth=0.3, label=TYPE_SHORT[t], **kw) for t, mk in TYPE_MARKERS.items() if (types == t).any()]
 
 
 # Taylor diagram (Taylor, 2001), Y. Copin, public domain: verbatim from the old sample.py
@@ -118,7 +155,7 @@ class TaylorDiagram:
         tr = PolarAxes.PolarTransform()
 
         # Correlation labels
-        rlocs = NP.array([0, 0.2, 0.4, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99, 1])
+        rlocs = NP.array([0, 0.2, 0.4, 0.6, 0.8, 0.9, 0.95, 0.99, 1])
         if extend:
             # Diagram extended to negative correlations
             self.tmax = NP.pi
@@ -137,7 +174,7 @@ class TaylorDiagram:
         ghelper = FA.GridHelperCurveLinear(
             tr,
             extremes=(0, self.tmax, self.smin, self.smax),
-            grid_locator1=gl1, tick_formatter1=tf1)
+            grid_locator1=gl1, tick_formatter1=tf1, grid_locator2=GF.MaxNLocator(4))
 
         if fig is None:
             fig = PLT.figure()

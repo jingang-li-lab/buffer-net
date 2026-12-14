@@ -39,7 +39,7 @@ from .config import (
 )
 from .data import PARAMS, buffer_dataset
 from .equilibrium import co2_per_cycle
-from .plots import TSNE_EXCLUDE, buffer_type, parity_plot, tsne_embed, tsne_plot
+from .plots import COLORS, TSNE_EXCLUDE, buffer_type, colorbar, parity_plot, subplots, tsne_embed, tsne_plot
 from .simulation import acid_charge
 
 SCALE = np.array([np.std(PARAMS[t]) for t in TARGETS])  # SD of pKa and dH over the 145 buffers
@@ -108,6 +108,32 @@ def fit_model(name, X_train, Y_train):
     return predict, explain
 
 
+SHAP_DISPLAY = 10            # features shown in the SHAP summary (what fits a 3.5 cm axis)
+
+
+def shap_plot(sv, X, labels, path):
+    """SHAP beeswarm of the top SHAP_DISPLAY features in the common style (colour: coolwarm)."""
+    cmap = plt.get_cmap("coolwarm")
+    fig, ax = subplots()
+    pos = ax.get_position()
+    plt.sca(ax)
+    shap.summary_plot(sv, X, feature_names=labels, max_display=SHAP_DISPLAY, plot_size=None, color_bar=False,
+                      cmap=cmap, show=False)
+    ax.set_position(pos)                       # summary_plot ends with tight_layout: back to the fixed axis size
+    for c in ax.collections:
+        c.set_sizes([3])
+    for line in ax.lines:
+        line.set_linewidth(0.5)
+    ax.set_xlabel("SHAP value", fontsize=8)
+    ax.tick_params(axis="x", labelsize=7, direction="in")
+    ax.tick_params(axis="y", labelsize=6)
+    cb = colorbar(ax, plt.cm.ScalarMappable(cmap=cmap), "Feature value")
+    cb.set_ticks([0, 1], labels=["Low", "High"])
+    cb.outline.set_visible(False)
+    fig.savefig(path)
+    plt.close(fig)
+
+
 def run(model):
     """Fit `model` on the 80 % split, write predictions, SHAP and plots to results/ml/<model>/. Returns the RMSEs."""
     if model not in MODELS:
@@ -146,24 +172,20 @@ def run(model):
     err = entry_error(Y, pred)[keep]
     for name, m in [("train", ~is_test[keep]), ("test", is_test[keep])]:
         tsne_plot(emb[m], err[m], list(types[keep][m]), plot_dir / f"tsne_{name}.png", xlim, ylim, err.max(),
-                  f"{name.capitalize()} set (n={m.sum()})", label="RMSE (per entry, SD units)")
+                  f"{name.capitalize()} (n = {m.sum()})", label="RMSE (SD units)")
     bar.update()
 
     bar.set_postfix_str("plots")
     for j, t in enumerate(TARGETS):
         a, p, label = Y[t].to_numpy(), pred[t].to_numpy(), TARGET_LABELS[t]
-        parity_plot([(a[~is_test], p[~is_test], "Train", "tab:blue"), (a[is_test], p[is_test], "Test", "tab:red")],
-                    plot_dir / f"parity_all_{t}.png", f"{label}: Actual vs Predicted (all buffers)",
-                    f"MSE: {np.mean((p - a) ** 2):.2e}")
+        parity_plot([(a[~is_test], p[~is_test], "Train", COLORS[0]), (a[is_test], p[is_test], "Test", COLORS[1])],
+                    plot_dir / f"parity_all_{t}.png", label, f"MSE {np.mean((p - a) ** 2):.2g}")
         e = p[is_test] - a[is_test]
-        parity_plot([(a[is_test], p[is_test], "Test", "tab:red")], plot_dir / f"parity_test_{t}.png",
-                    f"{label}: Actual vs Predicted (80:20 split, test set)",
-                    f"Test MAE: {np.abs(e).mean():.2e}\nTest MSE: {(e ** 2).mean():.2e}")
+        parity_plot([(a[is_test], p[is_test], "Test", COLORS[1])], plot_dir / f"parity_test_{t}.png", label,
+                    f"MAE {np.abs(e).mean():.2g}\nMSE {(e ** 2).mean():.2g}")
 
         sv = shap_values[:, :, j]
-        shap.summary_plot(sv, X.values, feature_names=feature_labels, show=False)
-        plt.savefig(plot_dir / f"shap_{t}.png", dpi=300, bbox_inches="tight")
-        plt.close()
+        shap_plot(sv, X.values, feature_labels, plot_dir / f"shap_{t}.png")
 
         # Top-32 SHAP substructures drawn as SVG
         (sub_dir / t).mkdir(parents=True, exist_ok=True)

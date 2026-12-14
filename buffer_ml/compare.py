@@ -15,31 +15,12 @@ import pandas as pd
 from .config import MODEL_LABELS, RESULTS, TARGETS
 from .data import PARAMS
 from .ml import SCALE, vector_rmse
-from .plots import TaylorDiagram
+from .plots import COLORS, TaylorDiagram, figure, subplots
 
 OUT = RESULTS / "ml" / "comparison"
 MEAN = np.array([np.mean(PARAMS[t]) for t in TARGETS])
 ORDER = ["random_forest", "elastic_net", "xgboost", "gpr", "svr"]    # colours as in the earlier figures
 NAMES = [MODEL_LABELS[m] for m in ORDER]
-COLORS = ["#9DBAD2", "#FE9C9D", "#98C897", "#9C6BA3", "#F6B26B"]
-
-
-def plot_style():
-    """Arial 7 pt, 4.5 x 3.5 cm axes, inward ticks, 600 dpi."""
-    plt.rcParams.update({"font.size": 7, "font.family": "sans-serif", "font.sans-serif": "Arial",
-                         "font.weight": "normal", "mathtext.fontset": "custom", "mathtext.rm": "Arial"})
-    figsize = (4.5 / 2.54, 3.5 / 2.54)
-    left, right, bottom, top = 0.2, 0.8, 0.2, 0.90
-    plt.rcParams.update({"figure.figsize": (figsize[0] / (right - left), figsize[1] / (top - bottom)),
-                         "figure.subplot.left": left, "figure.subplot.right": right,
-                         "figure.subplot.bottom": bottom, "figure.subplot.top": top,
-                         "axes.labelpad": 2, "axes.labelsize": 8})
-    plt.rcParams.update({"legend.fontsize": 6, "legend.frameon": False, "legend.labelspacing": 0.2,
-                         "legend.handlelength": 1.5, "legend.columnspacing": 1})
-    plt.rcParams.update({"savefig.bbox": "tight", "savefig.pad_inches": 0.02, "savefig.dpi": 600})
-    plt.rcParams.update({"xtick.direction": "in", "ytick.direction": "in", "xtick.major.size": 3,
-                         "ytick.major.size": 3})
-    plt.rcParams.update({"axes.formatter.limits": (-2, 3)})
 
 
 def load(model):
@@ -53,24 +34,18 @@ def load(model):
 
 
 def save(fig, name):
-    fig.savefig(OUT / name, dpi=600, bbox_inches="tight")
+    fig.savefig(OUT / name)
     plt.close(fig)
 
 
 def run():
     OUT.mkdir(parents=True, exist_ok=True)
-    with plt.rc_context():      # the figure style must not leak into the other stages
-        plot_style()
-        draw()
-
-
-def draw():
     data = {m: load(m) for m in ORDER}
 
     # Train and test vector RMSE
     rmse = {"Train": np.array([vector_rmse(a[~te], p[~te]) for a, p, te in data.values()]),
             "Test": np.array([vector_rmse(a[te], p[te]) for a, p, te in data.values()])}
-    fig, ax = plt.subplots()
+    fig, ax = subplots()
     ax.grouped_bar(list(rmse.values()), labels=list(rmse), tick_labels=NAMES, group_spacing=1, colors=COLORS[:2],
                    edgecolor="black", linewidth=0.5)
     ax.tick_params(axis="x", length=0)
@@ -81,7 +56,7 @@ def draw():
 
     # Violin plot of residuals (both components, SD units, all buffers)
     residuals = [((p - a) / SCALE).ravel() for a, p, _ in data.values()]
-    fig, ax = plt.subplots()
+    fig, ax = subplots()
     parts = ax.violinplot(residuals, positions=range(len(ORDER)), showmedians=False, showextrema=False)
     for pc, c in zip(parts["bodies"], COLORS):  # pyright: ignore[reportArgumentType]
         pc.set_facecolor(c)
@@ -99,38 +74,39 @@ def draw():
     save(fig, "violin_residuals.png")
 
     # Relative error of the vector vs true pKa (all buffers)
-    fig, axes = plt.subplots(2, 3, figsize=(6, 3.5), sharex=True, sharey=True)
+    fig, axes = subplots(2, 3, wspace=0.3, hspace=0.8, sharex=True, sharey=True)
     for i, (a, p, _) in enumerate(data.values()):
         ape = np.linalg.norm((p - a) / SCALE, axis=1) / np.linalg.norm(a / SCALE, axis=1)
         ax = axes[i // 3, i % 3]
-        ax.scatter(a[:, 0], ape, color=COLORS[i], alpha=0.7, edgecolor="black", linewidth=0.5)
-        ax.text(0.7, 0.9, NAMES[i], transform=ax.transAxes)
+        ax.scatter(a[:, 0], ape, s=10, color=COLORS[i], edgecolor="black", linewidth=0.3)
+        ax.text(0.95, 0.92, NAMES[i], transform=ax.transAxes, ha="right", va="top")
     axes[1, 2].axis("off")
-    axes[1, 0].set_xlabel("True pK$_a$")
-    axes[1, 1].set_xlabel("True pK$_a$")
-    axes[0, 0].set_ylabel("Absolute Percentage Error")
-    axes[1, 0].set_ylabel("Absolute Percentage Error")
-    fig.tight_layout()
+    axes[0, 2].xaxis.set_tick_params(labelbottom=True)
+    for ax in axes[1, :2]:
+        ax.set_xlabel("p$K_a$")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Relative error")
     save(fig, "ape.png")
 
     # Taylor diagram
     ref_std = float(np.std(((data[ORDER[0]][0] - MEAN) / SCALE).ravel()))
-    fig = plt.figure(figsize=(3, 2.5))
+    fig = figure()
     dia = TaylorDiagram(ref_std, fig=fig, label="Reference", srange=(0, 1.75))
     dia.samplePoints[0].set_color("k")
     dia.samplePoints[0].set_marker("D")
     dia.samplePoints[0].set_markersize(2)
     for i, (a, p, te) in enumerate(data.values()):
         actual, predicted = ((a[te] - MEAN) / SCALE).ravel(), ((p[te] - MEAN) / SCALE).ravel()
-        dia.add_sample(float(np.std(predicted)), float(np.corrcoef(actual, predicted)[0, 1]), marker="o", ms=5, ls="",
+        dia.add_sample(float(np.std(predicted)), float(np.corrcoef(actual, predicted)[0, 1]), marker="o", ms=3.5, ls="",
                        mfc=COLORS[i], mec="black", markeredgewidth=0.5, label=NAMES[i], alpha=0.8)
     contours = dia.add_contours(levels=5, colors="0.5", linewidths=0.6)
-    plt.clabel(contours, inline=1, fontsize=5, fmt="%.2e")
+    plt.clabel(contours, inline=1, fontsize=5, fmt="%.2g")
     dia.add_grid(linewidth=0.4, color="gray", alpha=0.5)
     ref_arc = dia.ax.lines[1]
     ref_arc.set_color("tab:red")
     ref_arc.set_linewidth(1)
     ref_arc.set_linestyle("--")
-    fig.legend(dia.samplePoints, [p.get_label() for p in dia.samplePoints], numpoints=1, fontsize=5,
-               loc="upper right", frameon=False)
+    dia.ax.legend(dia.samplePoints, [p.get_label() for p in dia.samplePoints], numpoints=1, loc="upper left",
+                  bbox_to_anchor=(0.95, 1.02), handletextpad=0.2)
+    dia.ax.axis["top"].label.set_pad(8)
     save(fig, "taylor.png")

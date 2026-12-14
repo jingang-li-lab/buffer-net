@@ -23,12 +23,14 @@ from types import SimpleNamespace
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from adjustText import adjust_text
 from rdkit import Chem
 from scipy.stats import spearmanr
 from tqdm import tqdm
 
 from .config import DATABASE_CSV, EXPERIMENTS_XLSX, RESULTS
 from .data import ionization_site
+from .plots import COLORS, subplots
 from .utils import root
 
 C_CARB, C_BUF, PH_SET, T1, T2, BDOT, R = 0.2, 0.6, 7.7, 298.15, 333.15, 0.041, 8.314462618
@@ -128,23 +130,26 @@ def run():
     si = pd.DataFrame(si); si.to_csv(OUT / "si_tables.csv", index=False)
     t1, t2 = si[si.table == 1], si[si.table == 2]
 
-    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(10, 5))
-    ax.scatter(m.measured, m.db_neg_dpHdT, facecolors="none", edgecolors="gray", label="database (SI Note 1)")
-    ax.scatter(m.measured, m.sim_neg_dpHdT, color="C0", label="this simulation")
-    for name, x, y in zip(m["name"], m.measured, m.sim_neg_dpHdT):
-        ax.annotate(name, (x, y), fontsize=8, xytext=(3, 3), textcoords="offset points")
-    lim = [0.012, max(m[["measured", "sim_neg_dpHdT", "db_neg_dpHdT"]].max()) + 0.002]
-    ax.plot(lim, lim, "k--", lw=0.8); ax.set_xlim(lim); ax.set_ylim(lim)
-    ax.set_xlabel("measured |dpH/dT| (K$^{-1}$)"); ax.set_ylabel("calculated |dpH/dT| (K$^{-1}$)"); ax.legend()
-    ax.set_title("xlsx |dpH/dT| (start pH 7.7 assumed)")
-    ax2.scatter(t1.dpH_meas, t1.dpH_db, facecolors="none", edgecolors="gray", label="database x 35 K, Table 1")
-    ax2.scatter(t1.dpH_meas, t1.dpH_sim, color="C0", label="simulation, Table 1")
-    ax2.scatter(t2.dpH_meas, t2.dpH_sim, color="C1", marker="s", label="simulation, Table 2 (AMPD)")
-    for name, x, y in zip(t1["name"], t1.dpH_meas, t1.dpH_sim):
-        ax2.annotate(name, (x, y), fontsize=8, xytext=(3, 3), textcoords="offset points")
+    fig, (ax, ax2) = subplots(1, 2)
+    mx, my, mdb = 100 * m.measured, 100 * m.sim_neg_dpHdT, 100 * m.db_neg_dpHdT        # 10^-2 K^-1
+    ax.scatter(mx, mdb, s=12, facecolors="white", edgecolors="0.5", lw=0.5, label="Database")
+    ax.scatter(mx, my, s=12, color=COLORS[0], edgecolor="black", lw=0.3, label="Simulation")
+    lim = [1.2, max(mx.max(), my.max(), mdb.max()) + 0.2]
+    ax.plot(lim, lim, "k--", lw=0.6, zorder=0); ax.set(xlim=lim, ylim=lim)
+    ax.set(xlabel="|dpH/d$T$|$_\\mathrm{meas}$ (10$^{-2}$ K$^{-1}$)", ylabel="|dpH/d$T$|$_\\mathrm{calc}$ (10$^{-2}$ K$^{-1}$)")
+    ax.legend(loc="lower right")
+    adjust_text([ax.text(x, y, n, fontsize=4) for n, x, y in zip(m["name"], mx, my)], x=np.r_[mx, mx], y=np.r_[my, mdb],
+                ax=ax, arrowprops={"arrowstyle": "-", "color": "0.5", "lw": 0.3})
+    ax2.scatter(t1.dpH_meas, t1.dpH_db, s=12, facecolors="white", edgecolors="0.5", lw=0.5, label="Database")
+    ax2.scatter(t1.dpH_meas, t1.dpH_sim, s=12, color=COLORS[0], edgecolor="black", lw=0.3, label="Simulation")
+    ax2.scatter(t2.dpH_meas, t2.dpH_sim, s=12, marker="s", color=COLORS[1], edgecolor="black", lw=0.3,
+                label="Simulation, AMPD")
     lim2 = [0.2, max(si[["dpH_meas", "dpH_sim"]].max().max(), t1.dpH_db.max()) + 0.05]
-    ax2.plot(lim2, lim2, "k--", lw=0.8); ax2.set_xlim(lim2); ax2.set_ylim(lim2)
-    ax2.set_xlabel("measured pH(25 C) - pH(60 C)"); ax2.set_ylabel("calculated pH(25 C) - pH(60 C)")
-    ax2.set_title("SI Tables 1-2 (recorded start pH)"); ax2.legend(fontsize=8)
-    fig.tight_layout(); fig.savefig(OUT / "sim_vs_measured.png", dpi=200)
+    ax2.plot(lim2, lim2, "k--", lw=0.6, zorder=0); ax2.set(xlim=lim2, ylim=lim2)
+    ax2.set(xlabel="ΔpH$_\\mathrm{meas}$ (25→60 °C)", ylabel="ΔpH$_\\mathrm{calc}$ (25→60 °C)")
+    ax2.legend(loc="lower right")
+    adjust_text([ax2.text(x, y, n, fontsize=4) for n, x, y in zip(t1["name"], t1.dpH_meas, t1.dpH_sim)],
+                x=np.r_[t1.dpH_meas, t1.dpH_meas, t2.dpH_meas], y=np.r_[t1.dpH_sim, t1.dpH_db, t2.dpH_sim], ax=ax2,
+                arrowprops={"arrowstyle": "-", "color": "0.5", "lw": 0.3})
+    fig.savefig(OUT / "sim_vs_measured.png")
     plt.close(fig)

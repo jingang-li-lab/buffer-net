@@ -14,6 +14,6 @@ EXPERIMENTS_XLSX = DATA / "experiments.xlsx"         # measured capture capacity
 FINGERPRINT, RADIUS, MIN_COUNT = "sparse", 2, 5      # Morgan count fingerprint, substructures present in >= 5 buffers
 TEST_SIZE, SEED = 0.2, 11                            # random 80:20 split
 TARGETS = ["pka", "enthalpy"]
-TARGET_LABELS = {"pka": "pKa", "enthalpy": "ΔH (kJ/mol)"}
+TARGET_LABELS = {"pka": "p$K_a$", "enthalpy": "Δ$H$ (kJ mol$^{-1}$)"}
 MODELS = ["xgboost", "random_forest", "svr", "gpr", "elastic_net"]
 MODEL_LABELS = {"xgboost": "XGBoost", "random_forest": "RF", "svr": "SVR", "gpr": "GPR", "elastic_net": "ENet"}
