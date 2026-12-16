@@ -9,7 +9,8 @@ Differences from the SI Note 1 model (HA <-> A- + H+ for every buffer, Davies, f
   * B-dot (Truesdell-Jones / Helgeson 1969) activity model, A and B from the T-dependent dielectric
     constant (Malmberg-Maryott 1956) and density (Thiesen) of water, B-dot = 0.041 (as in PHREEQC)
   * carbonate constants Plummer & Busenberg (1982), Kw from phreeqc.dat
-  * buffer pKa(T) by Clarke-Glew from literature pKa, dH, dCp at 25 C (missing dCp -> 0)
+  * buffer pKa(T) by Clarke-Glew from literature pKa, dH, dCp at 25 C (missing dCp -> dcp_default: mean literature
+    dCp of the database buffers of the same charge class)
   * closed system: total carbonate and the HCl/KOH added at 25 C are conserved on heating
 Ignored: CO2 loss to the headspace, second ionizable amines, carbamate formation, volume change.
 Validation with the recorded 25 C pH as starting point (no fitting): SI Table 1 (K2CO3 + buffer, "0.3-0.6 M":
@@ -17,7 +18,7 @@ Validation with the recorded 25 C pH as starting point (no fitting): SI Table 1 
 and SI Table 2 (K2CO3 + AMPD at stated concentrations).
 Output: results/simulation/{simulated_dpHdT.csv, si_tables.csv, sim_vs_measured.png}
 """
-from functools import partial
+from functools import cache, partial
 from types import SimpleNamespace
 
 import matplotlib.pyplot as plt
@@ -57,8 +58,8 @@ def dh_params(T):
 
 
 def logk_buf(b, T):
-    dcp = 0.0 if np.isnan(b.heat_capacity) else b.heat_capacity
-    return -b.pka + (b.enthalpy * 1e3 * (1 / T1 - 1 / T) + dcp * (T1 / T - 1 + np.log(T / T1))) / (R * np.log(10))
+    """log10 Kb at T (Clarke-Glew); b.heat_capacity must be set (literature or dcp_default)."""
+    return -b.pka + (b.enthalpy * 1e3 * (1 / T1 - 1 / T) + b.heat_capacity * (T1 / T - 1 + np.log(T / T1))) / (R * np.log(10))
 
 
 def gamma(z, a, A, B, I):
@@ -99,11 +100,35 @@ def acid_charge(name, smi):
     return int(mol.GetAtomWithIdx(site).GetSymbol() == "N") - len(other_acids)
 
 
+def dcp_class(za):
+    """Charge class of the buffer acid for dCp: +1 cationic (BH+ -> B), 0 neutral (HA -> A-), -1 anionic (za <= -1)."""
+    return int(np.clip(za, -1, 1))
+
+
+@cache
+def _database_dcp():
+    """(dCp class, literature dCp) of the 145 database buffers, in database order."""
+    db = pd.read_csv(DATABASE_CSV)
+    return (np.array([dcp_class(acid_charge(n, s)) for n, s in zip(db.name, db.smiles)]),
+            db.heat_capacity.to_numpy(float))
+
+
+def dcp_default(za, rows=None):
+    """dCp (J/(mol K)) of a buffer without a literature value: mean literature dCp of the database buffers of its
+    charge class (dcp_class) among `rows` (database row indices, e.g. a training set; default all 145)."""
+    cls, dcp = _database_dcp()
+    m = cls == dcp_class(za)
+    if rows is not None:
+        m &= np.isin(np.arange(len(cls)), rows)
+    return float(np.nanmean(dcp[m]))
+
+
 def run():
     """Validate the |dpH/dT| model against the measurements and SI tables; writes OUT/."""
     OUT.mkdir(parents=True, exist_ok=True)
     db = pd.read_csv(DATABASE_CSV)
     db["za"] = [acid_charge(n, s) for n, s in zip(db.name, db.smiles)]
+    db["heat_capacity"] = [h if np.isfinite(h) else dcp_default(z) for h, z in zip(db.heat_capacity, db.za)]
     rows = []
     buffers = [SimpleNamespace(**r) for r in db.to_dict("records")]
     for b in tqdm(buffers, desc="simulation", leave=False):

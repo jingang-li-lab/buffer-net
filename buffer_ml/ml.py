@@ -2,8 +2,9 @@
 
 Input: min-max scaled sparse Morgan count fingerprint (radius 2, substructures present in >= 5 buffers), random 80:20
 split (seed 11). XGBoost fits both targets natively; the other models fit one model per target on standardised
-targets. CO2 per cycle from the predicted (pKa, dH) is computed with equilibrium.co2_per_cycle (stored in
-predictions.csv, not plotted).
+targets. CO2 per cycle from the literature / predicted (pKa, dH) is computed with equilibrium.co2_per_cycle (stored in
+predictions.csv, not plotted); dCp is not predicted: literature value (actual; class mean if missing) and the mean of
+the training buffers of the same charge class (pred; simulation.dcp_default).
 
 Error metric: RMSE of the (pKa, dH) vector, each component in units of its SD over the 145 buffers (vector_rmse);
 only the parity plots are per target. SHAP per target (Tree / Linear / Kernel explainer by model type).
@@ -40,7 +41,7 @@ from .config import (
 from .data import PARAMS, buffer_dataset
 from .equilibrium import co2_per_cycle
 from .plots import COLORS, TSNE_EXCLUDE, buffer_type, colorbar, parity_plot, subplots, tsne_embed, tsne_plot
-from .simulation import acid_charge
+from .simulation import acid_charge, dcp_default
 
 SCALE = np.array([np.std(PARAMS[t]) for t in TARGETS])  # SD of pKa and dH over the 145 buffers
 
@@ -201,8 +202,10 @@ def run(model):
     bar.update()
 
     bar.set_postfix_str("save")
-    for df in (Y, pred):  # CO2 per cycle from the literature / predicted (pKa, dH): stored, not plotted
-        df["co2_cycle"] = [co2_per_cycle(p, h, z) for p, h, z in zip(df["pka"], df["enthalpy"], za)]
+    dcp = {"actual": [d.heat_capacity if np.isfinite(d.heat_capacity) else dcp_default(z) for d, z in zip(info["props"], za)],
+           "pred": [dcp_default(z, i_train) for z in za]}               # dCp of the structure-only case: training buffers
+    for df, cp in ((Y, dcp["actual"]), (pred, dcp["pred"])):  # CO2 per cycle: stored, not plotted
+        df["co2_cycle"] = [co2_per_cycle(p, h, z, c) for p, h, z, c in zip(df["pka"], df["enthalpy"], za, cp)]
     np.savez(out / "shap_values.npz", shap_values=shap_values, targets=np.array(TARGETS),
              feature_names=np.array(feature_labels), buffer_names=np.array(X.index))
     pd.concat([pd.DataFrame({"set": np.where(is_test, "test", "train"), "acid_charge": za}, index=X.index),

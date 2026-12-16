@@ -5,13 +5,11 @@ CT: total dissolved carbon at T and CO2 partial pressure; co2_per_cycle: rich (2
 """
 import numpy as np
 
-from .data import PARAMS
 from .utils import root
 
 R, Tr = 8.314, 298.15
 T_ABS, P_ABS = 298.15, 0.05      # absorption: 25 C, 5% CO2 (atm)
 T_DES, P_DES = 333.15, 0.010     # desorption: 60 C, effective P_des fitted on K2CO3/AMPD (ideal model)
-DCP_MEAN = float(np.nanmean(PARAMS["heat_capacity"]))  # dCp is not predicted; it barely matters
 
 
 def K(pK, dH, dCp, T):
@@ -49,7 +47,7 @@ def CT(T: float, P: float, CK: float = 0.2, CB: float = 0.6, pKb: float = 8.80, 
     return co2 + hco3 + co3 + RC, -lh
 
 
-def co2_per_cycle(pka, dh_kj, za=1):
-    """mol/L per cycle = rich carbon (T_ABS, P_ABS) - lean carbon (T_DES, P_DES)."""
-    kw = {"pKb": pka, "dHb": dh_kj * 1000, "dCpb": DCP_MEAN, "za": za}
+def co2_per_cycle(pka, dh_kj, za, dcp):
+    """mol/L per cycle = rich carbon (T_ABS, P_ABS) - lean carbon (T_DES, P_DES); dcp in J/(mol K)."""
+    kw = {"pKb": pka, "dHb": dh_kj * 1000, "dCpb": dcp, "za": za}
     return CT(T_ABS, P_ABS, **kw)[0] - CT(T_DES, P_DES, **kw)[0]

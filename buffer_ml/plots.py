@@ -1,8 +1,11 @@
 """Plotting helpers: the common figure style (plot_style, subplots, colorbar), parity plot, buffer type,
 t-SNE (from the old main.py), Taylor diagram (sample.py)."""
+from typing import Any
+
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import Normalize
+from matplotlib.figure import Figure
 from sklearn.manifold import TSNE
 
 from .data import ionization_site
@@ -27,7 +30,7 @@ def plot_style():
     })
 
 
-def figure(nrows=1, ncols=1, wspace=1.4, hspace=1.2):
+def figure(nrows=1, ncols=1, wspace=1.4, hspace=1.2) -> Figure:
     """Empty figure laid out for an nrows x ncols grid of AX_W x AX_H cm axes, `wspace` / `hspace` cm apart.
     The figure size follows from the grid; the margins are trimmed on saving (savefig.bbox = tight)."""
     left, right, bottom, top = 1.5, 0.5, 1.2, 0.5
@@ -39,8 +42,9 @@ def figure(nrows=1, ncols=1, wspace=1.4, hspace=1.2):
     return fig
 
 
-def subplots(nrows=1, ncols=1, wspace=1.4, hspace=1.2, **kw):
-    """plt.subplots with AX_W x AX_H cm axes (see figure)."""
+def subplots(nrows=1, ncols=1, wspace=1.4, hspace=1.2, **kw) -> tuple[Figure, Any]:
+    """plt.subplots with AX_W x AX_H cm axes (see figure). The axes are typed Any: a single Axes, or an ndarray of
+    them, depending on nrows / ncols / squeeze."""
     fig = figure(nrows, ncols, wspace, hspace)
     return fig, fig.subplots(nrows, ncols, **kw)
 

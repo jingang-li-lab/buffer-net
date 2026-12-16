@@ -52,8 +52,11 @@
 
 = Supplementary Notes: machine learning and delta learning of buffer performance
 
-Code: `buffer_ml/ml.py` and `buffer_ml/equilibrium.py` (Note A); `buffer_ml/candidates.py`, `buffer_ml/simulation.py` and
-`buffer_ml/delta_learning.py` (Note B). Run everything with `uv run main.py`.
+Code: `buffer_ml/data.py`, `buffer_ml/ml.py`, `buffer_ml/equilibrium.py`, `buffer_ml/compare.py` and
+`buffer_ml/ablation.py` (Note A); `buffer_ml/candidates.py`, `buffer_ml/simulation.py` and
+`buffer_ml/delta_learning.py` (Note B). Shared settings are in `buffer_ml/config.py`. Run everything with
+`uv run main.py`; the delta-learning stage caches its results (results/delta\_learning/cache.pkl) and is
+recomputed with `uv run main.py delta --recompute`.
 Software: Python with RDKit 2026.03.3, XGBoost 3.2.0, scikit-learn 1.9.0, SciPy 1.17.1, SHAP 0.52.0.
 Equations are labelled (SA·) and (SB·) so that they do not collide with the numbering of the existing Notes.
 
@@ -69,12 +72,26 @@ mass balances and the same charge balance.
 
 *Dataset.* The database contains 145 buffers (data/buffer\_database\_source.pptx, transcribed to
 data/buffer\_database.csv). Each buffer has a SMILES string checked against PubChem, a pKa at 25 °C
-(range 1.02–12.35), a ΔH° (−22.4 to 60.1 kJ mol⁻¹) and a ΔCp° (missing for 5 buffers).
+(range 1.02–12.35), a ΔH° (−22.4 to 60.1 kJ mol⁻¹) and a ΔCp°. All three are literature values. ΔCp° is
+missing for 5 buffers (AEPD, MMEA, DIPA, DMMEA, HEPZ; all amines, $z_a = +1$); their ΔCp° is assigned as
+described under *Buffer ΔCp°* below.
+
+*Inputs, outputs and the role of each model.*
+
+#tbl((auto, 1fr),
+  [Quantity], [Source],
+  [Input $bold(x)'_i in [0, 1]^(107)$], [min–max scaled Morgan count fingerprint of the SMILES (Eq. SA1)],
+  [Output $hat(bold(y))_i = ("p"K_a, Delta H^degree)$], [XGBoost (learned; pKa dimensionless, ΔH° in kJ mol⁻¹)],
+  [Charge type $z_a$], [rule on the structure (Eq. SA3); not learned],
+  [ΔCp° of the buffer], [literature value, otherwise class mean by $z_a$ (Eq. SA5); not learned],
+  [CO2 per cycle $Q_"cyc"$], [equilibrium model (Eqs. SA4–SA11) from (pKa, ΔH°, ΔCp°, $z_a$); not learned],
+)
 
 *Molecular representation.* Each molecule is encoded as an unfolded Morgan count fingerprint (RDKit
-`GetSparseCountFingerprint`, radius 2). Every column counts one atom-centred substructure of radius 0, 1
-or 2. Substructures found in fewer than 5 of the 145 molecules are discarded, which leaves 107 features.
-Each feature is min–max scaled over the 145 buffers:
+`GetMorganGenerator(radius = 2)`, `GetSparseCountFingerprint`; default atom invariants, no chirality).
+Every column counts one atom-centred substructure of radius 0, 1 or 2. Substructures found in fewer than
+5 of the 145 molecules are discarded, which leaves 107 features. Each feature is min–max scaled over the
+145 buffers:
 
 #eqn("SA1", $ x'_(i j) = (x_(i j) - min_i x_(i j)) / (max_i x_(i j) - min_i x_(i j)) $)
 
@@ -83,40 +100,66 @@ frequency filter; if one did, the code would set that column to 0. Thermodynamic
 used as inputs.
 
 *Data split.* The buffers are randomly split 80:20 (scikit-learn `train_test_split`, `random_state = 11`)
-into 116 training buffers and 29 test buffers. All metrics below are reported on the 29 test buffers.
+into 116 training buffers and 29 test buffers. All metrics below are reported on the 29 test buffers
+unless stated otherwise.
 
-*Model.* A single `XGBRegressor` is fitted to the two-column target $bold(y)_i = ("p"K_(a,i), Delta H_i^degree)$.
-XGBoost builds a separate tree ensemble for each output. For each output it minimises the regularised
+*Model.* A single `XGBRegressor` is fitted to the two-column target $bold(y)_i = ("p"K_(a,i), Delta H_i^degree)$
+in its native units (no target scaling). XGBoost builds a separate tree ensemble for each output
+(`multi_strategy = one_output_per_tree`, the default). For each output it minimises the regularised
 squared error
 
 #eqn("SA2", $
   cal(L) = sum_(i in "train") (y_i - hat(y)_i)^2 + sum_(k=1)^K (gamma T_k + 1/2 lambda norm(w_k)^2),
-  quad hat(y)_i = sum_(k=1)^K f_k (bold(x)'_i)
+  quad hat(y)_i = b_0 + sum_(k=1)^K eta f_k (bold(x)'_i)
 $)
 
-where $f_k$ is the $k$-th regression tree, $T_k$ is its number of leaves and $w_k$ holds its leaf weights.
-The hyperparameters, taken from the model comparison of the previous ML version, are:
+where $f_k$ is the $k$-th regression tree, $T_k$ is its number of leaves, $w_k$ holds its leaf weights,
+$eta$ is the learning rate and $b_0$ is the base score (XGBoost default: estimated from the training targets).
+The trees are grown by boosting: tree $k$ is fitted to the gradient of the loss of the first $k - 1$ trees.
+The hyperparameters, taken from the model comparison of the previous ML version and checked by the
+ablation below, are:
 
 #tbl((3fr, 2fr),
   [Hyperparameter], [Value],
-  [n\_estimators ($K$)], [100],
+  [n\_estimators ($K$, trees per output)], [100],
   [max\_depth], [7],
   [learning\_rate (shrinkage η)], [0.1],
   [reg\_lambda (λ)], [10.0],
   [random\_state], [42],
   [objective], [squared error (`reg:squarederror`)],
-  [all others (γ = 0, reg\_alpha = 0, min\_child\_weight = 1, subsample = 1, colsample\_\* = 1, tree\_method = hist)], [XGBoost 3.2.0 defaults],
+  [all others (γ = 0, reg\_alpha = 0, min\_child\_weight = 1, subsample = 1, colsample\_\* = 1, tree\_method = hist, max\_bin = 256)], [XGBoost 3.2.0 defaults],
 )
+
+*Comparison models.* Four other regressors are trained on the same input and split (`buffer_ml/ml.py`,
+`fit_single`). Unlike XGBoost, each fits one model per target, on targets standardised with the mean and
+SD of the training set; the predictions are transformed back.
+
+#tbl((auto, 1fr),
+  [Model], [Settings (scikit-learn 1.9.0; unlisted parameters at their defaults)],
+  [Random forest], [`RandomForestRegressor`: 200 trees, max\_depth 10, random\_state 42],
+  [SVR], [`SVR`: RBF kernel, C = 0.1, ε = 10⁻⁴, γ = "scale"],
+  [GPR], [`GaussianProcessRegressor`: kernel ConstantKernel × Matérn(ν = 2.5) + WhiteKernel, alpha = 10⁻², normalize\_y, no optimiser restarts],
+  [Elastic net], [`ElasticNet` with α and l1\_ratio chosen by `ElasticNetCV` (5-fold, shuffled, seed 11; l1\_ratio ∈ {0.1, 0.3, 0.5, 0.7, 0.9, 1.0}, α ∈ 50 log-spaced values in [10⁻⁶, 1]), random\_state 42],
+)
+
+*Ablation.* Each model's hyperparameters are varied one at a time over three values with the others fixed
+at the values above (`buffer_ml/ablation.py`; for XGBoost: n\_estimators {50, 100, 300}, max\_depth
+{3, 5, 7}, learning\_rate {0.03, 0.1, 0.3}, subsample {0.6, 0.8, 1}, colsample\_bytree {0.3, 0.6, 1},
+reg\_lambda {0.1, 1, 10}). Here every model, XGBoost included, is fitted per target on standardised targets.
+Train and test RMSE (Eq. SA12) on the same split and the 5-fold CV RMSE on the training set are reported
+in results/ml/ablation/.
 
 *Buffer charge type.* Let $z_a$ be the charge of the acid form HA; the base A then carries $z_a - 1$.
 $z_a$ follows from the structure and is not predicted:
 
 #eqn("SA3", $ z_a = bb(1)["ionising atom is N"] - n_"other acidic OH" $)
 
-Here the ionising atom is the atom whose deprotonation corresponds to the tabulated pKa (`data.ionization_site`).
-$n_"other acidic OH"$ counts the other acidic O–H groups (SMARTS `[C,S,P](=O)[OX2H1]`). This gives
-amines BH⁺/B ($z_a = +1$), amino acids and Good's buffers ±/− ($z_a = 0$), carboxylic acids HA/A⁻ ($z_a = 0$),
-and so on. Among the 145 buffers, 57 have $z_a = +1$, 75 have 0, 11 have −1, 2 have −2 and 1 has −3.
+Here the ionising atom is the atom whose deprotonation corresponds to the tabulated pKa (`data.ionization_site`;
+first matching rule of: aliphatic amine N > imidazole-type aromatic N > aromatic amine N > phenol O > acidic
+O–H on C(=O), P, B or S; data/ionization\_sites.csv lists the assignment). $n_"other acidic OH"$ counts the
+other acidic O–H groups (SMARTS `[C,S,P](=O)[OX2H1]`). This gives amines BH⁺/B ($z_a = +1$), amino acids
+and Good's buffers ±/− ($z_a = 0$), carboxylic acids HA/A⁻ ($z_a = 0$), and so on. Among the 145 buffers,
+56 have $z_a = +1$, 75 have 0, 11 have −1, 2 have −2 and 1 has −3.
 
 *Temperature dependence of equilibrium constants.* Every constant is extrapolated from 25 °C by the
 Clarke–Glew form with a constant ΔCp° (same form as Eq. S1):
@@ -132,15 +175,44 @@ where $R = 8.314$ J mol⁻¹ K⁻¹ and $T_r = 298.15$ K. The constants are:
   [$K_1$: CO2(aq) + H2O ⇌ H⁺ + HCO3⁻], [6.35], [9 150], [−371],
   [$K_2$: HCO3⁻ ⇌ H⁺ + CO3²⁻], [10.33], [14 700], [−249],
   [$K_w$: H2O ⇌ H⁺ + OH⁻], [14.0], [55 840], [−224],
-  [$K_b$: BH ⇌ H⁺ + B (buffer)], [pKa], [ΔH°], [ΔCp° (database mean −54.8 when used for all buffers)],
+  [$K_b$: BH ⇌ H⁺ + B (buffer)], [pKa], [ΔH°], [Eq. SA5],
 )
 
-The buffer ΔCp° is not predicted. In the capacity calculation every buffer uses the database mean,
-$overline(Delta C_p^degree) = -54.8$ J mol⁻¹ K⁻¹, which has a negligible effect between 25 and 60 °C.
+*Buffer ΔCp°.* ΔCp° is not predicted. A buffer uses its literature ΔCp° where one exists; otherwise the mean
+literature ΔCp° of the database buffers of the same charge class:
+
+#eqn("SA5", $
+  Delta C_(p,i)^degree = cases(
+    Delta C_(p,i)^"lit" & "if reported",
+    "mean"{Delta C_(p,j)^"lit" : j in cal(T), c(z_(a,j)) = c(z_(a,i))} quad & "otherwise",
+  )
+$)
+
+where $c(z_a) = max(-1, min(1, z_a))$ is the charge class. $cal(T)$ is the set of buffers the value may be taken from: all 145 for a literature-based calculation, and
+only the training buffers when (pKa, ΔH°) are themselves predicted from structure (the 116 training buffers
+here, the training folds in Note B), so that no literature value of a buffer enters its own structure-only
+prediction. Classes with fewer than two members ($z_a = -2, -3$) are pooled with $z_a = -1$. Over all 145
+buffers the class means are:
+
+#tbl((auto, auto, auto, auto),
+  [Class], [Buffers (with ΔCp°)], [Mean ΔCp° (J mol⁻¹ K⁻¹)], [SD],
+  [$z_a = +1$ (cationic acid, BH⁺ ⇌ H⁺ + B)], [56 (51)], [+28.9], [59.2],
+  [$z_a = 0$ (neutral acid, HA ⇌ H⁺ + A⁻)], [75 (75)], [−82.4], [96.8],
+  [$z_a <= -1$ (anionic acid)], [14 (14)], [−211.7], [65.1],
+)
+
+The classes follow the expected solvation pattern: isoelectric dissociation (no change in the number of
+charges) gives ΔCp° near zero, dissociation that creates a pair of ions gives a large negative ΔCp°. The
+choice matters little. At 25 °C the ΔCp° term of Eq. SA4 vanishes, so the absorption uptake $m_Q$ of Note B
+does not depend on ΔCp° at all. For the 140 buffers with a literature ΔCp°, replacing it by the class mean
+changes the modelled |dpH/dT| of Note B by 0.00029 K⁻¹ on average (maximum 0.0023 K⁻¹), against 0.00034 K⁻¹
+for the overall mean (−54.8) and 0.00037 K⁻¹ for ΔCp° = 0; the SD of the modelled |dpH/dT| over the
+database is 0.0054 K⁻¹. A ΔH° error of 1 kJ mol⁻¹ shifts it by about 0.0004 K⁻¹, so the ML error in ΔH°
+(test MAE 3.3 kJ mol⁻¹) dominates.
 
 *CO2 solubility.* The CO2 solubility follows a Henry's law of the Versteeg type:
 
-#eqn("SA5", $
+#eqn("SA6", $
   ["CO"_2] = K_H (T) P_("CO"_2), quad
   K_H (T) = 101.325 / (2.82 times 10^6 e^(-2044\/T)) quad "mol L"^(-1) "atm"^(-1)
 $)
@@ -148,11 +220,11 @@ $)
 *Speciation.* The solution contains 0.2 M K2CO3 and 0.6 M buffer ($C_K = 0.2$ M, $C_B = 0.6$ M) and is
 treated as ideal, with concentrations in place of activities. At a given $h = ["H"^+]$:
 
-#eqn("SA6", $
+#eqn("SA7", $
   ["HCO"_3^-] = (K_1 ["CO"_2]) / h, quad ["CO"_3^(2-)] = (K_2 ["HCO"_3^-]) / h
 $)
 
-#eqn("SA7", $
+#eqn("SA8", $
   ["B"] = C_B / (1 + h\/K_b + ["HCO"_3^-]\/K_("R2")), quad
   ["BH"] = (["B"] h) / K_b, quad
   ["RC"] = (["B"] ["HCO"_3^-]) / K_("R2")
@@ -163,37 +235,47 @@ $"p"K_("R2") = -1.02$ (fitted on K2CO3–AMPD) and is independent of temperature
 applied to every buffer. Charges are BH: $z_a$, B: $z_a - 1$, RC: $z_a - 2$. The pH comes from the charge
 balance
 
-#eqn("SA8", $
+#eqn("SA9", $
   2 C_K + h + z_a ["BH"] + (z_a - 1) ["B"] + (z_a - 2) ["RC"]
   - (K_w / h + ["HCO"_3^-] + 2 ["CO"_3^(2-)]) = 0
 $)
 
 which is solved for $log_10 h in [-14, 1]$ by Brent's method. The total dissolved carbon is
 
-#eqn("SA9", $ C_T (T, P) = ["CO"_2] + ["HCO"_3^-] + ["CO"_3^(2-)] + ["RC"] $)
+#eqn("SA10", $ C_T (T, P) = ["CO"_2] + ["HCO"_3^-] + ["CO"_3^(2-)] + ["RC"] $)
 
-*CO2 per cycle (ML output).* The CO2 per cycle is the difference between the rich solution
+*CO2 per cycle (derived output).* The CO2 per cycle is the difference between the rich solution
 (absorption at 25 °C, 5 % CO2) and the lean solution (desorption at 60 °C, effective $P_"des" = 0.010$ atm
 fitted on K2CO3–AMPD):
 
-#eqn("SA10", $
+#eqn("SA11", $
   Q_"cyc" = C_T (298.15 "K", 0.05 "atm") - C_T (333.15 "K", 0.010 "atm")
 $)
 
-$Q_"cyc"$ is computed both from the literature and from the predicted (pKa, ΔH°). As a check, AMPD gives
-0.289 mol L⁻¹.
+$Q_"cyc"$ is computed twice for every buffer (results/ml/\<model\>/predictions.csv): from the literature
+(pKa, ΔH°, ΔCp°), and from the predicted (pKa, ΔH°) with the class-mean ΔCp° of the 116 training buffers.
+As a check, AMPD gives 0.290 mol L⁻¹ from its literature values (0.286 from the XGBoost prediction).
 
 *Error metric.* The model predicts the vector $bold(y) = ("p"K_a, Delta H^degree)$, whose two
-components have different units. Each component is therefore expressed in units of its standard deviation
-over the 145 buffers ($s_("p"K_a) = 2.57$, $s_(Delta H) = 16.8$ kJ mol⁻¹), and the RMSE is taken over
+components have different units. Each component is therefore expressed in units of its (population) standard
+deviation over the 145 buffers ($s_("p"K_a) = 2.57$, $s_(Delta H) = 16.8$ kJ mol⁻¹), and the RMSE is taken over
 buffers and components together:
 
-#eqn("SA11", $
+#eqn("SA12", $
   "RMSE" = sqrt(1/(2n) sum_(i=1)^n sum_(c in \{"p"K_a, Delta H\}) ((hat(y)_(i,c) - y_(i,c)) / s_c)^2)
 $)
 
-The XGBoost model gives RMSE = 0.123 on the 116 training buffers and 0.344 on the 29 test buffers
-(dimensionless; in units of the dataset SD).
+#tbl((auto, auto, auto),
+  [Model], [RMSE, 116 training buffers], [RMSE, 29 test buffers],
+  [XGBoost], [0.123], [0.344],
+  [Random forest], [0.191], [0.366],
+  [GPR], [0.235], [0.446],
+  [Elastic net], [0.318], [0.458],
+  [SVR], [0.817], [0.802],
+)
+
+The RMSE is dimensionless (in units of the dataset SD). On the 29 test buffers XGBoost has a mean absolute
+error of 0.60 in pKa and 3.3 kJ mol⁻¹ in ΔH°.
 
 *Interpretation.* SHAP values for pKa and ΔH° come from TreeSHAP (`shap.TreeExplainer`) on all 145 buffers.
 The 32 substructures with the largest mean |SHAP| are drawn for each target (results/ml/xgboost/substructures/).
@@ -212,7 +294,7 @@ larger is better:
 - *Q*: equilibrium CO2 uptake (mol L⁻¹) of 0.2 M K2CO3 + 0.6 M buffer at 25 °C and 5 % CO2 (absorption);
 - *D*: |dpH/dT| (K⁻¹) of the same solution, which drives the temperature-swing regeneration.
 
-*Experimental data.* Eight buffers were measured. Q is the plateau of the measured absorption curve
+*Experimental data.* Ten buffers were measured. Q is the plateau of the measured absorption curve
 $q(t)$ (sheet "Capture capacity" of the supplementary xlsx). It is obtained from a Weibull fit, so that
 slowly absorbing buffers whose curves have not levelled off (AMP, BTP) are not under-counted:
 
@@ -227,29 +309,51 @@ $q_infinity in [0.9 max q, 3 max q + 0.05]$, $tau_w in [1, 10^4]$ min, $n in [0.
 D is taken from sheet "|dpHdT|". The solution is titrated to pH 7.7 with HCl at 25 °C, the pH is
 measured at 25 and 60 °C, and D = (pH₂₅ − pH₆₀)/35 K.
 
-#tbl((auto, auto, auto),
-  [Buffer], [$Q_"meas"$ (mol L⁻¹)], [$D_"meas"$ (10⁻² K⁻¹)],
-  [Gly-Gly], [0.045], [1.491],
-  [Tris], [0.413], [2.154],
-  [AMPSO], [0.164], [1.614],
-  [AMPD], [0.520], [2.240],
-  [AMP], [0.558], [1.591],
-  [BTP], [0.462], [2.023],
-  [Glycine], [0.131], [1.532],
-  [AEPD], [0.494], [1.957],
+#tbl((auto, auto, auto, auto),
+  [Buffer], [$Q_"meas"$ (mol L⁻¹)], [$D_"meas"$ (10⁻² K⁻¹)], [In the database],
+  [Gly-Gly], [0.045], [1.491], [yes],
+  [Tris], [0.413], [2.154], [yes],
+  [AMPSO], [0.164], [1.614], [yes],
+  [AMPD], [0.520], [2.240], [yes],
+  [AMP], [0.558], [1.591], [yes],
+  [BTP], [0.462], [2.023], [no],
+  [Glycine], [0.131], [1.532], [yes],
+  [AEPD], [0.494], [1.957], [yes],
+  [Meglumine], [0.488], [0.934], [no],
+  [MDEA], [0.451], [1.751], [yes],
 )
 
-*Candidates.* The candidates are exactly the 145 buffers of Note A, with literature pKa, ΔH° and ΔCp°.
-Seven of the measured buffers are among them, which leaves 138 untested candidates. BTP is not in the
-database. It enters as a data point only and is never ranked. Its literature pKa is 9.10. Its ΔH° is
-predicted by XGBoost: the hyperparameters of Note A, trained on all 145 buffers, as the mean of 20
-bootstrap refits (resampled with replacement, NumPy `default_rng(0)`, `random_state` = replicate index),
-which gives 37.6 kJ mol⁻¹. Its ΔCp° is the database mean in the Q model and 0 in the D model.
+*Candidates.* The candidates are exactly the 145 buffers of Note A. Eight of the measured buffers are among
+them, which leaves 137 untested candidates. BTP and Meglumine are not in the database. They enter as data
+points only and are never ranked. Every analysis therefore runs on 147 rows (the 145, then BTP and
+Meglumine). Each row needs pKa, ΔH°, ΔCp° and $z_a$ (Eq. SA3); these come from one of two sources, and
+the whole analysis is run once for each (`candidates.load_candidates`):
 
-*Model for Q.* The absorption-end uptake uses the equilibrium model of Note A with ΔCp° = literature value
-(database mean if missing). The 0.2 M of carbon already present as K2CO3 is subtracted:
+#tbl((auto, 1fr, 1fr),
+  [], [*literature* (predictions.csv)], [*structure* (predictions\_structure.csv)],
+  [The 145], [literature pKa, ΔH°, ΔCp° (Eq. SA5 with all 145 if ΔCp° is missing)],
+  [XGBoost out of fold: 10-fold `KFold` (shuffled, `random_state` = 11); each fold predicted by a model trained on the other nine; ΔCp° from Eq. SA5 with $cal(T)$ = those nine folds],
+  [BTP], [pKa 9.10 (Goldberg 2002); ΔH° 37.6 kJ mol⁻¹ (XGBoost, bootstrap mean); ΔCp° +28.9 (class mean)],
+  [pKa 7.77, ΔH° 34.1 kJ mol⁻¹ (XGBoost trained on all 145); ΔCp° +28.9],
+  [Meglumine], [pKa 9.52 (literature); ΔH° 34.3 kJ mol⁻¹ (XGBoost, bootstrap mean); ΔCp° +28.9],
+  [pKa 8.22, ΔH° 32.6 kJ mol⁻¹ (XGBoost trained on all 145); ΔCp° +28.9],
+)
+
+All XGBoost models here use the fingerprint features and hyperparameters of Note A and are trained on
+literature (pKa, ΔH°) only; the fingerprint enters as raw counts, which is equivalent to the min–max scaled
+input for tree models, whose splits do not change under a monotone rescaling of a feature. The structure source is
+the case of a buffer with no thermodynamic data: no literature value of a buffer enters its own row. Over
+the 145 its out-of-fold error is RMSE (Eq. SA12) = 0.445, MAE 0.71 in pKa and 4.3 kJ mol⁻¹ in ΔH°. In the
+literature source the missing ΔH° of BTP and Meglumine is the mean of 20 bootstrap refits (training set
+resampled with replacement, NumPy `default_rng(0)`, `random_state` = replicate index), each fitted per target.
+
+*Model for Q.* The absorption-end uptake uses the equilibrium model of Note A (Eqs. SA4–SA10). The 0.2 M of
+carbon already present as K2CO3 is subtracted:
 
 #eqn("SB2", $ m_Q = C_T (298.15 "K", 0.05 "atm") - 0.2 "mol L"^(-1) $)
+
+At $T = T_r$ the ΔCp° term of Eq. SA4 is zero, so $m_Q$ depends only on pKa and $z_a$ ($Delta H^degree$
+also drops out at $T_r$).
 
 *Model for D.* The model follows the measurement protocol and includes activity corrections. The solution
 (0.2 M K2CO3 + 0.6 M buffer) is first brought to pH 7.7 at 25 °C by adding HCl, which mimics the
@@ -289,8 +393,8 @@ $log_10 K = a_1 + a_2 T + a_3 \/ T + a_4 log_10 T + a_5 \/ T^2$:
   [$K_2$], [−107.8871], [−0.03252849], [5151.79], [38.92561], [−563713.9],
 )
 
-The buffer constant uses Eq. SA4 with literature pKa, ΔH° and ΔCp° (missing ΔCp° set to 0). At given pH
-($a_H = 10^(-"pH")$), temperature and amount of added HCl $s$ (mol L⁻¹; negative $s$ = KOH):
+The buffer constant uses Eq. SA4 (with $R = 8.314462618$ J mol⁻¹ K⁻¹) and the pKa, ΔH° and ΔCp° of the row's
+source. At given pH ($a_H = 10^(-"pH")$), temperature and amount of added HCl $s$ (mol L⁻¹; negative $s$ = KOH):
 
 #eqn("SB8", $
   ["H"^+] = a_H / gamma_H, quad
@@ -339,7 +443,7 @@ $)
 
 The discrepancy has three parts. $a_k$ is a constant offset of the model. $b_k$ rescales the model (a 50 %
 prior SD on the slope). $g_k$ is a smooth nonlinear correction. $overline(m)_k$ is the mean model value over the
-146 rows. Integrating out $a_k$ and $b_k$ gives a Gaussian process with covariance
+147 rows. Integrating out $a_k$ and $b_k$ gives a Gaussian process with covariance
 
 #eqn("SB13", $
   K_k (i, j) = sigma_(a,k)^2 + 0.5^2 (m_(k,i) - overline(m)_k)(m_(k,j) - overline(m)_k)
@@ -347,7 +451,7 @@ prior SD on the slope). $g_k$ is a smooth nonlinear correction. $overline(m)_k$ 
 $)
 
 The GP input $bold(z)_i$ has $d = 4$ physical features, each standardised to zero mean and unit (population)
-SD over the 146 rows:
+SD over the 147 rows:
 
 #tbl((auto, 1fr),
   [Feature], [Definition],
@@ -374,7 +478,10 @@ Amides, amidines, thioamides and aromatic amines are excluded.
   [length-scale grid ℓ (× √d)], [0.5, 1, 2], [0.5, 1, 2],
 )
 
-*Posterior.* Let $bold(r) = bold(y)_n - bold(m)_n$ be the residuals of the $n = 8$ measured buffers. For each
+The noise SD is a placeholder until replicate measurements exist; it is also the smallest difference counted
+as an improvement in the Pareto analysis.
+
+*Posterior.* Let $bold(r) = bold(y)_n - bold(m)_n$ be the residuals of the $n = 10$ measured buffers. For each
 grid point θ = (τ, ℓ):
 
 #eqn("SB14", $
@@ -387,13 +494,19 @@ $)
   Sigma_theta = K_(ast.op ast.op) - K_(ast.op n) (K_(n n) + sigma_n^2 I)^(-1) K_(n ast.op)
 $)
 
-Here $ast.op$ runs over all 146 rows. The grid points are averaged with a uniform prior:
-$w_theta prop p(bold(r) mid(|) theta)$ (Bayesian model averaging over 12 points). The largest weights were:
+Here $ast.op$ runs over all 147 rows; the inverse is computed through the Cholesky factor of
+$K_(n n) + sigma_n^2 I$. The grid points are averaged with a uniform prior: $w_theta prop p(bold(r) mid(|) theta)$
+(Bayesian model averaging over 12 points). The largest weights (τ, ℓ) were:
 
-- Q: (0.06, 0.5) 0.24, (0.12, 1) 0.21, (0.12, 0.5) 0.21, (0.24, 2) 0.11;
-- D: (0.004, 1) 0.25, (0.004, 0.5) 0.18, (0.008, 2) 0.16, (0.002, 0.5) 0.16.
+#tbl((auto, 1fr, 1fr),
+  [], [literature], [structure],
+  [Q], [(0.06, 0.5) 0.27, (0.12, 1) 0.19, (0.24, 2) 0.13, (0.12, 0.5) 0.13],
+  [(0.12, 0.5) 0.41, (0.24, 1) 0.22, (0.24, 2) 0.13, (0.12, 1) 0.12],
+  [D], [(0.004, 0.5) 0.38, (0.004, 1) 0.23, (0.002, 0.5) 0.22, (0.008, 1) 0.10],
+  [(0.004, 0.5) 0.50, (0.008, 1) 0.24, (0.004, 1) 0.14, (0.008, 0.5) 0.07],
+)
 
-*Joint samples.* $N = 4000$ joint samples of the true values of all candidates ("possible worlds") are
+*Joint samples.* $N = 4000$ joint samples of the true values of all rows ("possible worlds") are
 drawn from the mixture:
 
 #eqn("SB16", $
@@ -402,12 +515,12 @@ drawn from the mixture:
   bold(f)_k^((s)) = bold(m)_k + bold(delta)^((s))
 $)
 
-NumPy `default_rng(0)` is used, Q is sampled before D, and the multivariate normal uses the Cholesky
-method. The corrected prediction is the sample mean. The 90 % interval runs from the 5th to the 95th
-percentile.
+One NumPy `default_rng(0)` stream is used for everything: the literature source before the structure source,
+Q before D, and the multivariate normal uses the Cholesky method. The corrected prediction is the sample
+mean. The 90 % interval runs from the 5th to the 95th percentile.
 
 *Pareto analysis.* Among the measured buffers, the front $F$ is the set not dominated in both objectives
-by another measured buffer. Here $F$ = {AMPD, AMP}. For an untested candidate $u$ (138 buffers) and a
+by another measured buffer. Here $F$ = {AMPD, AMP}. For an untested candidate $u$ (137 buffers) and a
 front member $f$, in world $s$:
 
 #eqn("SB17", $
@@ -425,23 +538,62 @@ extend the front, including trade-offs (more uptake but less regeneration). $P_"
 improvements in both objectives. The same indicators averaged over the worlds for each single $u$ give
 the per-candidate probabilities in predictions.csv.
 
+*Out-of-sample checks (structure source).* The correction is a posterior mean, so its fit to the ten
+measured buffers is not a prediction error. Two checks predict buffers that are not used in the fit. Both use
+the grid-weighted posterior mean $sum_theta w_theta bold(mu)_theta$ (Eqs. SB14, SB15), with weights
+recomputed from the training residuals only, and the kernels of the full 147-row table.
+
+- *Parity plots.* The correction is fitted on nine buffers without AMPD, and AMPD is predicted.
+- *Learning curve.* Each measured buffer $i$ is held out in turn and predicted from every subset $S$ of size
+  $n$ of the other nine (all $binom(9, n)$ subsets, no sampling). For each $n$,
+  $"RMSE"(n) = sqrt("mean"_(i, S) (hat(y)_i^((S)) - y_i)^2)$; $n = 0$ is the equilibrium model alone.
+
 *Results.*
 
-#tbl((auto, auto, auto),
-  [], [RMSE, equilibrium model], [RMSE, + delta learning (fit on all 8)],
-  [Q (mol L⁻¹)], [0.087], [0.024],
-  [D (K⁻¹)], [0.0036], [0.0013],
+#tbl((auto, auto, auto, auto, auto),
+  [], [Q, model (mol L⁻¹)], [Q, corrected], [D, model (K⁻¹)], [D, corrected],
+  [literature], [0.091], [0.023], [0.0032], [0.0011],
+  [structure], [0.156], [0.020], [0.0049], [0.0007],
 )
 
-The RMSE after correction is an in-sample fit, not a prediction error.
+These are RMSEs over the ten measured buffers with the correction fitted on all ten (in-sample). Out of
+sample (structure source):
 
-- $P_"miss"$ = 0.82 and $P_"dom"$ = 0.27.
-- P(some untested buffer beats AMPD in both objectives) = 0.03.
-- P(some untested buffer beats AMP in both objectives) = 0.27.
-- The highest per-candidate $P_"dom"$ are ammonia 0.077, DEEA 0.070, TMA 0.067, EDA 0.061, AEEA 0.061 and TBA 0.061.
+#tbl((auto, 1fr, 1fr),
+  [$n$ training buffers], [LOO RMSE, Q (mol L⁻¹)], [LOO RMSE, D (10⁻² K⁻¹)],
+  [0 (model alone)], [0.156], [0.493],
+  [1], [0.166], [0.566],
+  [3], [0.133], [0.471],
+  [5], [0.113], [0.422],
+  [7], [0.107], [0.384],
+  [9], [0.102], [0.333],
+)
+
+With AMPD held out it is predicted at Q = 0.488 mol L⁻¹ (model 0.449, measured 0.520) and
+D = 2.04 × 10⁻² K⁻¹ (model 1.92, measured 2.24).
+
+#tbl((auto, 1fr, 1fr),
+  [], [literature], [structure],
+  [$P_"miss"$], [0.91], [0.92],
+  [$P_"dom"$], [0.21], [0.32],
+  [P(some untested buffer beats AMPD in both)], [0.00], [0.02],
+  [P(some untested buffer beats AMP in both)], [0.21], [0.31],
+  [Highest per-candidate $P_"dom"$], [ammonia 0.102, DEEA 0.045, 2-aminobutan-1-ol 0.041, TMA 0.039, TEA 0.026],
+  [TEA 0.108, DMMEA 0.105, TMA 0.091, DEEA 0.071, 2-aminobutan-1-ol 0.071],
+)
 
 *Outputs* (results/delta\_learning/):
 
-- parity.png: measured vs. predicted, model alone and corrected;
-- pareto.png: corrected Q vs. D of the 145 candidates, coloured by $P_"dom"$, with the measured front;
-- predictions.csv: model value, corrected mean, 90 % interval, $P_"extends"$ and $P_"dom"$ for each buffer.
+- parity\_Q.png, parity\_D.png: measured vs. predicted from structure (ML), alone and corrected; the correction is
+  fitted without AMPD, which is predicted out of sample;
+- learning\_curve\_Q.png, learning\_curve\_D.png: LOO RMSE vs. the number of training buffers (all subsets),
+  structure source;
+- pareto\_lit\_before.png, pareto\_lit\_after.png: model and corrected Q vs. D of the 145 candidates (literature
+  source); the corrected plot is coloured by $P_"dom"$ and labels the three candidates of highest $P_"dom"$;
+- pareto\_ml\_before.png, pareto\_ml\_after.png: the same for the structure source, with all 147 rows;
+- pareto\_ml\_before\_after.png, pareto\_ml\_vs\_lit.png: structure before vs. after correction, and structure
+  vs. literature (both corrected);
+- predictions.csv (literature), predictions\_structure.csv (structure), one row per buffer, sorted by
+  $P_"dom"$: $z_a$, the pKa, ΔH° and ΔCp° used, then for Q and D the model value, corrected mean, 90 % interval
+  and measured value, then $P_"extends"$ (per-candidate $P_"miss"$), $P_"dom"$, front membership and whether the
+  buffer is a candidate (one of the 145).
