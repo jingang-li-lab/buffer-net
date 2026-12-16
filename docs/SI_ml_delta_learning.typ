@@ -137,10 +137,15 @@ SD of the training set; the predictions are transformed back.
 #tbl((auto, 1fr),
   [Model], [Settings (scikit-learn 1.9.0; unlisted parameters at their defaults)],
   [Random forest], [`RandomForestRegressor`: 200 trees, max\_depth 10, random\_state 42],
-  [SVR], [`SVR`: RBF kernel, C = 0.1, ε = 10⁻⁴, γ = "scale"],
+  [SVR], [`SVR`: RBF kernel, C = 10, ε = 10⁻⁴, γ = 0.03],
   [GPR], [`GaussianProcessRegressor`: kernel ConstantKernel × Matérn(ν = 2.5) + WhiteKernel, alpha = 10⁻², normalize\_y, no optimiser restarts],
-  [Elastic net], [`ElasticNet` with α and l1\_ratio chosen by `ElasticNetCV` (5-fold, shuffled, seed 11; l1\_ratio ∈ {0.1, 0.3, 0.5, 0.7, 0.9, 1.0}, α ∈ 50 log-spaced values in [10⁻⁶, 1]), random\_state 42],
+  [Elastic net], [`ElasticNet`: α = 5 × 10⁻³, l1\_ratio = 0.1, max\_iter 10⁵, random\_state 42],
 )
+
+The SVR and elastic-net settings minimise the 5-fold CV RMSE (Eq. SA12; shuffled, seed 11) on the training
+set over a grid (SVR: kernel ∈ {RBF, linear}, C ∈ {0.1, 0.3, 1, 3, 10, 30, 100}, γ ∈ {"scale", 0.01, 0.03};
+elastic net: α ∈ 13 log-spaced values in [10⁻⁵, 10⁻¹], l1\_ratio ∈ {0.1, 0.3, 0.5, 0.7, 0.9, 1.0});
+the test set is not used.
 
 *Ablation.* Each model's hyperparameters are varied one at a time over three values with the others fixed
 at the values above (`buffer_ml/ablation.py`; for XGBoost: n\_estimators {50, 100, 300}, max\_depth
@@ -269,9 +274,9 @@ $)
   [Model], [RMSE, 116 training buffers], [RMSE, 29 test buffers],
   [XGBoost], [0.123], [0.344],
   [Random forest], [0.191], [0.366],
+  [SVR], [0.318], [0.393],
   [GPR], [0.235], [0.446],
-  [Elastic net], [0.318], [0.458],
-  [SVR], [0.817], [0.802],
+  [Elastic net], [0.307], [0.461],
 )
 
 The RMSE is dimensionless (in units of the dataset SD). On the 29 test buffers XGBoost has a mean absolute

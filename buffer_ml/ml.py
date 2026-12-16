@@ -21,7 +21,7 @@ from rdkit.Chem import Draw
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import ConstantKernel, Matern, WhiteKernel
-from sklearn.linear_model import ElasticNet, ElasticNetCV
+from sklearn.linear_model import ElasticNet
 from sklearn.model_selection import KFold, train_test_split
 from sklearn.svm import SVR
 from tqdm import tqdm
@@ -71,14 +71,12 @@ def fit_single(name, X, y):
     if name == "random_forest":
         return RandomForestRegressor(n_estimators=200, random_state=42, max_depth=10).fit(X, y)
     if name == "svr":
-        return SVR(C=0.1, epsilon=1e-4).fit(X, y)
+        return SVR(kernel="rbf", C=10.0, epsilon=1e-4, gamma=0.03).fit(X, y)
     if name == "gpr":
         kernel = ConstantKernel() * Matern(nu=2.5) + WhiteKernel()
         return GaussianProcessRegressor(kernel=kernel, alpha=1e-2, n_restarts_optimizer=0, normalize_y=True).fit(X, y)
     if name == "elastic_net":
-        cv = ElasticNetCV(l1_ratio=[0.1, 0.3, 0.5, 0.7, 0.9, 1.0], alphas=np.logspace(-6, 0, 50),  # pyright: ignore[reportArgumentType]
-                          cv=KFold(5, shuffle=True, random_state=SEED), random_state=42).fit(X, y)
-        return ElasticNet(alpha=cv.alpha_, l1_ratio=cv.l1_ratio_, random_state=42).fit(X, y)
+        return ElasticNet(alpha=5e-3, l1_ratio=0.1, random_state=42, max_iter=100000).fit(X, y)
     raise ValueError(f"Unsupported model: {name}")
 
 

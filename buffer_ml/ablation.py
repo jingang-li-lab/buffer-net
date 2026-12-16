@@ -47,13 +47,13 @@ GRIDS = {
                 {"n_estimators": 100, "max_depth": 7, "learning_rate": 0.1, "subsample": 1.0, "colsample_bytree": 1.0, "reg_lambda": 10.0},
                 {"n_estimators": [50, 100, 300], "max_depth": [3, 5, 7], "learning_rate": [0.03, 0.1, 0.3],
                  "subsample": [0.6, 0.8, 1.0], "colsample_bytree": [0.3, 0.6, 1.0], "reg_lambda": [0.1, 1.0, 10.0]}),
-    "svr": (lambda **p: SVR(**p), {"kernel": "rbf", "C": 0.1, "epsilon": 1e-4, "gamma": "scale"},
-            {"kernel": ["linear", "rbf", "poly"], "C": [0.1, 1.0, 10.0], "epsilon": [1e-4, 1e-3, 1e-2],
-             "gamma": ["scale", "auto", 0.1]}),
+    "svr": (lambda **p: SVR(**p), {"kernel": "rbf", "C": 10.0, "epsilon": 1e-4, "gamma": 0.03},
+            {"kernel": ["linear", "rbf", "poly"], "C": [1.0, 10.0, 100.0], "epsilon": [1e-4, 1e-3, 1e-2],
+             "gamma": [0.01, 0.03, 0.1]}),
     "gpr": (gpr, {"kernel": "matern25", "alpha": 1e-2, "n_restarts_optimizer": 0},
             {"kernel": ["matern15", "matern25", "rbf"], "alpha": [1e-3, 1e-2, 1e-1], "n_restarts_optimizer": [0, 5, 10]}),
-    "elastic_net": (lambda **p: ElasticNet(random_state=42, max_iter=100000, **p), {"alpha": 1e-4, "l1_ratio": 0.5},
-                    {"alpha": [1e-5, 1e-4, 1e-3], "l1_ratio": [0.1, 0.5, 0.9]}),
+    "elastic_net": (lambda **p: ElasticNet(random_state=42, max_iter=100000, **p), {"alpha": 5e-3, "l1_ratio": 0.1},
+                    {"alpha": [1e-3, 5e-3, 2e-2], "l1_ratio": [0.1, 0.5, 0.9]}),
 }
 
 

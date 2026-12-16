@@ -1,0 +1,52 @@
+<?xml version='1.0' encoding='iso-8859-1'?>
+<svg version='1.1' baseProfile='full'
+              xmlns='http://www.w3.org/2000/svg'
+                      xmlns:rdkit='http://www.rdkit.org/xml'
+                      xmlns:xlink='http://www.w3.org/1999/xlink'
+                  xml:space='preserve'
+width='150px' height='150px' viewBox='0 0 150 150'>
+<!-- END OF HEADER -->
+<rect style='opacity:1.0;fill:#FFFFFF;stroke:none' width='150.0' height='150.0' x='0.0' y='0.0'> </rect>
+<ellipse cx='75.0' cy='81.5' rx='7.6' ry='7.6' class='atom-2'  style='fill:#9999E5;fill-rule:evenodd;stroke:#9999E5;stroke-width:1.0px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1' />
+<path class='bond-0 atom-0 atom-1' d='M 13.9,67.7 L 46.1,56.5' style='fill:none;fill-rule:evenodd;stroke:#E5E5E5;stroke-width:2.0px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1' />
+<path class='bond-1 atom-1 atom-2' d='M 46.1,56.5 L 75.0,81.5' style='fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:2.0px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1' />
+<path class='bond-2 atom-2 atom-3' d='M 75.0,81.5 L 111.1,69.0' style='fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:2.0px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1' />
+<path class='bond-3 atom-3 atom-4' d='M 111.1,69.0 L 136.1,90.7' style='fill:none;fill-rule:evenodd;stroke:#E5E5E5;stroke-width:2.0px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1' />
+<path d='M 45.3,56.8 L 46.1,56.5 L 46.9,57.2' style='fill:none;stroke:#E5E5E5;stroke-width:2.0px;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:10;stroke-opacity:1;' />
+<path d='M 73.6,80.3 L 75.0,81.5 L 76.8,80.9' style='fill:none;stroke:#000000;stroke-width:2.0px;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:10;stroke-opacity:1;' />
+<path d='M 110.2,69.3 L 111.1,69.0 L 111.7,69.6' style='fill:none;stroke:#000000;stroke-width:2.0px;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:10;stroke-opacity:1;' />
+<path class='atom-0' d='M 8.0 67.8
+L 9.6 66.2
+L 7.5 65.8
+L 7.8 64.7
+L 9.8 65.7
+L 9.5 63.6
+L 10.6 63.5
+L 10.3 65.7
+L 12.3 64.7
+L 12.6 65.8
+L 10.5 66.2
+L 12.0 67.8
+L 11.1 68.5
+L 10.0 66.5
+L 9.0 68.5
+L 8.0 67.8
+' fill='#191919'/>
+<path class='atom-4' d='M 137.9 92.8
+L 139.5 91.2
+L 137.4 90.8
+L 137.7 89.7
+L 139.6 90.7
+L 139.4 88.5
+L 140.5 88.5
+L 140.2 90.6
+L 142.2 89.7
+L 142.5 90.8
+L 140.4 91.2
+L 141.9 92.8
+L 141.0 93.5
+L 139.9 91.4
+L 138.8 93.5
+L 137.9 92.8
+' fill='#191919'/>
+</svg>
