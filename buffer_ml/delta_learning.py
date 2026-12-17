@@ -5,7 +5,8 @@ Objectives (mol/L and K^-1; both larger = better):
   Q  equilibrium CO2 uptake at 25 C / 5 % CO2 of 0.2 M K2CO3 + 0.6 M buffer. Measured: the plateau of each capacity
      curve (xlsx "Capture capacity"), from a Weibull fit q(t) = q_inf (1 - exp(-(t/tau)^n)), so that slow buffers
      (AMP, BTP) are not counted short. Model: equilibrium.CT, rich-end carbon - 0.2 M (Q_abs of load_candidates).
-  D  |dpH/dT| of the solution: drives the temperature-swing regeneration. Measured: xlsx "|dpHdT|".
+  D  -dpH/dT of the solution (signed; positive = pH falls on heating): drives the temperature-swing regeneration.
+     Measured: (pH 25 C - pH 60 C) / 35 K from xlsx "|dpHdT|" (simulation.measured_neg_dphdt).
      Model: simulation.heat (pH 7.7 at 25 C, closed, heated to 60 C, B-dot activities).
   Q at 25 C depends on pKa only, D on dH and on how much the buffer controls the pH: two different properties.
 Each objective: measured = model + delta + eps, delta = a + b (model - mean) + g(x), integrated over a, b,
@@ -47,7 +48,7 @@ from rdkit import Chem
 from scipy.optimize import curve_fit
 from tqdm import tqdm
 
-from .candidates import load_candidates, xlsx_table
+from .candidates import load_candidates
 from .config import DATABASE_CSV, EXPERIMENTS_XLSX, RESULTS, VENDOR_CSV
 from .plots import (
     CMAP,
@@ -58,15 +59,15 @@ from .plots import (
     subplots,
     type_handles,
 )
-from .simulation import PH_SET, T1, T2, heat
+from .simulation import PH_SET, T1, T2, heat, measured_neg_dphdt
 
 OUT = RESULTS / "delta_learning"
 CACHE = "cache.pkl"            # computed data between analysis and plotting (see load_or_compute)
 # per objective: measurement noise (placeholder until replicates exist) = EPS, prior SD of the offset, GP amplitudes
 OBJ = {"Q": {"noise": 0.03, "off": 0.1, "tau": [0.03, 0.06, 0.12, 0.24], "label": "CO$_2$ uptake (mol L$^{-1}$)", "unit": 1,
              "sym": ("$Q$", "(mol L$^{-1}$)")},
-       "D": {"noise": 0.001, "off": 0.005, "tau": [0.001, 0.002, 0.004, 0.008], "label": "|dpH/d$T$| (10$^{-2}$ K$^{-1}$)", "unit": 100,
-             "sym": ("|dpH/d$T$|", "(10$^{-2}$ K$^{-1}$)")}}
+       "D": {"noise": 0.001, "off": 0.005, "tau": [0.001, 0.002, 0.004, 0.008], "label": "$-$dpH/d$T$ (10$^{-2}$ K$^{-1}$)", "unit": 100,
+             "sym": ("$-$dpH/d$T$", "(10$^{-2}$ K$^{-1}$)")}}
 LS = [0.5, 1.0, 2.0]
 # candidate sources (candidates.load_candidates): legend labels, output names
 SRC = {"literature": {"before": "Coarse (lit.)", "after": "Corrected (lit.)", "tag": "lit", "csv": "predictions.csv"},
@@ -330,7 +331,7 @@ def report(src, a):
 def compute():
     """Everything the figures need (the slow part): measured data, both analyses, parity and learning-curve data."""
     rng = np.random.default_rng(0)
-    meas = {"Q": equilibrium_capacity(), "D": xlsx_table("|dpHdT|", "|dpH/dT|")}
+    meas = {"Q": equilibrium_capacity(), "D": measured_neg_dphdt()}
     res = {src: analyse(load_candidates(extra=list(meas["Q"]), source=src), meas, rng) for src in SRC}
     st = res["structure"]
     parity, curves = {}, {}

@@ -210,8 +210,8 @@ The classes follow the expected solvation pattern: isoelectric dissociation (no 
 charges) gives ΔCp° near zero, dissociation that creates a pair of ions gives a large negative ΔCp°. The
 choice matters little. At 25 °C the ΔCp° term of Eq. SA4 vanishes, so the absorption uptake $m_Q$ of Note B
 does not depend on ΔCp° at all. For the 140 buffers with a literature ΔCp°, replacing it by the class mean
-changes the modelled |dpH/dT| of Note B by 0.00029 K⁻¹ on average (maximum 0.0023 K⁻¹), against 0.00034 K⁻¹
-for the overall mean (−54.8) and 0.00037 K⁻¹ for ΔCp° = 0; the SD of the modelled |dpH/dT| over the
+changes the modelled −dpH/dT of Note B by 0.00029 K⁻¹ on average (maximum 0.0023 K⁻¹), against 0.00034 K⁻¹
+for the overall mean (−54.8) and 0.00037 K⁻¹ for ΔCp° = 0; the SD of the modelled −dpH/dT over the
 database is 0.0054 K⁻¹. A ΔH° error of 1 kJ mol⁻¹ shifts it by about 0.0004 K⁻¹, so the ML error in ΔH°
 (test MAE 3.3 kJ mol⁻¹) dominates.
 
@@ -297,7 +297,8 @@ are not used to retrain the structure model. Two objectives are corrected indepe
 larger is better:
 
 - *Q*: equilibrium CO2 uptake (mol L⁻¹) of 0.2 M K2CO3 + 0.6 M buffer at 25 °C and 5 % CO2 (absorption);
-- *D*: |dpH/dT| (K⁻¹) of the same solution, which drives the temperature-swing regeneration.
+- *D*: −dpH/dT (K⁻¹) of the same solution, signed (positive when the pH falls on heating), which drives the
+  temperature-swing regeneration.
 
 *Experimental data.* Ten buffers were measured. Q is the plateau of the measured absorption curve
 $q(t)$ (sheet "Capture capacity" of the supplementary xlsx). It is obtained from a Weibull fit, so that
@@ -312,7 +313,7 @@ $(max q, t_(1\/2), 1.5)$, where $t_(1\/2)$ is the first time with $q >= max q \/
 $q_infinity in [0.9 max q, 3 max q + 0.05]$, $tau_w in [1, 10^4]$ min, $n in [0.5, 4]$.
 
 D is taken from sheet "|dpHdT|". The solution is titrated to pH 7.7 with HCl at 25 °C, the pH is
-measured at 25 and 60 °C, and D = (pH₂₅ − pH₆₀)/35 K.
+measured at 25 and 60 °C, and D = (pH₂₅ − pH₆₀)/35 K = −dpH/dT, computed from the two pH values with its sign.
 
 #tbl((auto, auto, auto, auto),
   [Buffer], [$Q_"meas"$ (mol L⁻¹)], [$D_"meas"$ (10⁻² K⁻¹)], [In the database],

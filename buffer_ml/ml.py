@@ -8,7 +8,7 @@ the training buffers of the same charge class (pred; simulation.dcp_default).
 
 Error metric: RMSE of the (pKa, dH) vector, each component in units of its SD over the 145 buffers (vector_rmse);
 only the parity plots are per target. SHAP per target (Tree / Linear / Kernel explainer by model type).
-SHAP of Q (absorption uptake, equilibrium.CT) and |dpH/dT| (simulation.heat) computed from the predicted (pKa, dH)
+SHAP of Q (absorption uptake, equilibrium.CT) and -dpH/dT (simulation.heat) computed from the predicted (pKa, dH)
 (explain_objectives; permutation SHAP, one explainer per charge type za).
 Output: results/ml/<model>/{predictions.csv, shap_values.npz, plots/, substructures/<target>/}
 """
@@ -119,17 +119,17 @@ def q_abs(pka, dh, za, dcp):
 
 
 def dphdt(pka, dh, za, dcp):
-    """|dpH/dT| (K^-1): pH 7.7 at 25 C, closed, heated to 60 C (simulation.heat)."""
+    """-dpH/dT (K^-1, signed: positive = pH falls): pH 7.7 at 25 C, closed, heated to 60 C (simulation.heat)."""
     return (PH_SET - heat(SimpleNamespace(pka=pka, enthalpy=dh, heat_capacity=dcp, za=za), PH_SET)) / (T2 - T1)
 
 
 # objective: (chemical model, plot unit factor, SHAP axis label)
 OBJECTIVES = {"Q": (q_abs, 1, "SHAP value of $Q$ (mol L$^{-1}$)"),
-              "dpHdT": (dphdt, 100, "SHAP value of |dpH/d$T$| (10$^{-2}$ K$^{-1}$)")}
+              "dpHdT": (dphdt, 100, "SHAP value of $-$dpH/d$T$ (10$^{-2}$ K$^{-1}$)")}
 
 
 def explain_objectives(predict, X, X_train, za, dcp):
-    """SHAP values (n, features, objectives) of Q and |dpH/dT| computed from the predicted (pKa, dH).
+    """SHAP values (n, features, objectives) of Q and -dpH/dT computed from the predicted (pKa, dH).
     za and dCp are fixed per buffer, so one permutation explainer per charge type za (background: kmeans of the
     training buffers, as for the Kernel explainers)."""
     out = np.zeros((len(X), X.shape[1], len(OBJECTIVES)))
@@ -232,8 +232,8 @@ def run(model):
             safe = re.sub(r"[^A-Za-z0-9]+", "_", lab).strip("_")
             (sub_dir / t / f"{rank:02d}_{safe}_{fid}.svg").write_text(Draw.DrawMorganBit(mols[src], fid, bit_infos[src]))
 
-    # SHAP of Q and |dpH/dT| from the predicted (pKa, dH); dCp of the structure-only case (training buffers)
-    bar.set_postfix_str("SHAP of Q, |dpH/dT| (slow)")
+    # SHAP of Q and -dpH/dT from the predicted (pKa, dH); dCp of the structure-only case (training buffers)
+    bar.set_postfix_str("SHAP of Q, -dpH/dT (slow)")
     dcp_pred = np.array([dcp_default(z, i_train) for z in za])
     shap_obj = explain_objectives(predict, X, X_train, za.to_numpy(), dcp_pred)
     for k, (obj, (_, unit, xlabel)) in enumerate(OBJECTIVES.items()):

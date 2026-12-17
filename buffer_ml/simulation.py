@@ -1,6 +1,7 @@
-"""Simulated |dpH/dT| of 0.2 M K2CO3 + 0.6 M buffer, following the measurement protocol of the
+"""Simulated -dpH/dT of 0.2 M K2CO3 + 0.6 M buffer, following the measurement protocol of the
 manuscript (Fig. 3c): the solution is brought to pH 7.7 at 25 C with HCl (or KOH) to mimic the
-CO2-loaded state, then heated in a closed vessel to 60 C;  |dpH/dT| = (pH25 - pH60) / 35 K.
+CO2-loaded state, then heated in a closed vessel to 60 C;  -dpH/dT = (pH25 - pH60) / 35 K, signed (positive = pH
+falls on heating), never an absolute value.
 
 Differences from the SI Note 1 model (HA <-> A- + H+ for every buffer, Davies, fixed composition):
   * buffer charge type from the structure: acid-form charge = +1 if the ionizing atom is N, 0 if it is
@@ -123,8 +124,18 @@ def dcp_default(za, rows=None):
     return float(np.nanmean(dcp[m]))
 
 
+def measured_neg_dphdt():
+    """{buffer: measured -dpH/dT (K^-1)} = (pH 25 C - pH 60 C) / 35 K from the pH columns of xlsx sheet "|dpHdT|",
+    signed. The sheet's own "|dpH/dT|" column is an absolute value; it is only checked against the magnitude."""
+    xl = pd.read_excel(EXPERIMENTS_XLSX, sheet_name="|dpHdT|")
+    xl = xl.set_axis(["name", "abs_recorded", "pH25", "pH60"], axis=1).dropna(subset=["pH25", "pH60"])
+    neg = (xl.pH25 - xl.pH60) / (T2 - T1)
+    assert np.allclose(neg.abs(), xl.abs_recorded, atol=1e-4), "|dpH/dT| column disagrees with the pH columns"
+    return dict(zip(xl.name.str.strip(), neg))
+
+
 def run():
-    """Validate the |dpH/dT| model against the measurements and SI tables; writes OUT/."""
+    """Validate the -dpH/dT model against the measurements and SI tables; writes OUT/."""
     OUT.mkdir(parents=True, exist_ok=True)
     db = pd.read_csv(DATABASE_CSV)
     db["za"] = [acid_charge(n, s) for n, s in zip(db.name, db.smiles)]
@@ -138,13 +149,12 @@ def run():
         rows.append({"name": b.name, "acid_charge": b.za, "pH_initial": pH0, "HCl_M": s, "pH_60C": pH60,
                          "sim_neg_dpHdT": (PH_SET - pH60) / (T2 - T1), "db_neg_dpHdT": -b.dph_dt})
     df = pd.DataFrame(rows)
-    xl = pd.read_excel(EXPERIMENTS_XLSX, sheet_name="|dpHdT|")
-    df["measured"] = df.name.map(dict(zip(xl.iloc[:, 0].str.strip(), xl.iloc[:, 1])))
+    df["measured"] = df.name.map(measured_neg_dphdt())
     df.to_csv(OUT / "simulated_dpHdT.csv", index=False)
 
     m = df.dropna(subset=["measured"])
     rho = {col: spearmanr(m[col], m.measured)[0] for col in ("sim_neg_dpHdT", "db_neg_dpHdT")}
-    tqdm.write(f"simulation: Spearman vs measured |dpH/dT| ({len(m)} buffers): simulation {rho['sim_neg_dpHdT']:+.2f}, "
+    tqdm.write(f"simulation: Spearman vs measured -dpH/dT ({len(m)} buffers): simulation {rho['sim_neg_dpHdT']:+.2f}, "
                f"database {rho['db_neg_dpHdT']:+.2f}")
 
     B = {b.name: b for b in buffers}
@@ -161,7 +171,7 @@ def run():
     ax.scatter(mx, my, s=12, color=COLORS[0], edgecolor="black", lw=0.3, label="Simulation")
     lim = [1.2, max(mx.max(), my.max(), mdb.max()) + 0.2]
     ax.plot(lim, lim, "k--", lw=0.6, zorder=0); ax.set(xlim=lim, ylim=lim)
-    ax.set(xlabel="|dpH/d$T$|$_\\mathrm{meas}$ (10$^{-2}$ K$^{-1}$)", ylabel="|dpH/d$T$|$_\\mathrm{calc}$ (10$^{-2}$ K$^{-1}$)")
+    ax.set(xlabel="$-$dpH/d$T_\\mathrm{meas}$ (10$^{-2}$ K$^{-1}$)", ylabel="$-$dpH/d$T_\\mathrm{calc}$ (10$^{-2}$ K$^{-1}$)")
     ax.legend(loc="lower right")
     adjust_text([ax.text(x, y, n, fontsize=4) for n, x, y in zip(m["name"], mx, my)], x=np.r_[mx, mx], y=np.r_[my, mdb],
                 ax=ax, arrowprops={"arrowstyle": "-", "color": "0.5", "lw": 0.3})

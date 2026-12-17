@@ -1,4 +1,4 @@
-"""Run the whole pipeline: structure ML -> model comparison -> ablation -> |dpH/dT| model check -> delta learning.
+"""Run the whole pipeline: structure ML -> model comparison -> ablation -> -dpH/dT model check -> delta learning.
 
     uv run main.py                       # everything (the ML stage runs all five models; GPR / SVR SHAP take minutes)
     uv run main.py ml compare            # selected stages: ml, compare, ablation, simulation, delta
