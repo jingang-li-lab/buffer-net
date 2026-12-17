@@ -8,9 +8,12 @@ the training buffers of the same charge class (pred; simulation.dcp_default).
 
 Error metric: RMSE of the (pKa, dH) vector, each component in units of its SD over the 145 buffers (vector_rmse);
 only the parity plots are per target. SHAP per target (Tree / Linear / Kernel explainer by model type).
+SHAP of Q (absorption uptake, equilibrium.CT) and |dpH/dT| (simulation.heat) computed from the predicted (pKa, dH)
+(explain_objectives; permutation SHAP, one explainer per charge type za).
 Output: results/ml/<model>/{predictions.csv, shap_values.npz, plots/, substructures/<target>/}
 """
 import re
+from types import SimpleNamespace
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -39,9 +42,9 @@ from .config import (
     TEST_SIZE,
 )
 from .data import PARAMS, buffer_dataset
-from .equilibrium import co2_per_cycle
+from .equilibrium import CT, P_ABS, T_ABS, co2_per_cycle
 from .plots import COLORS, TSNE_EXCLUDE, buffer_type, colorbar, parity_plot, subplots, tsne_embed, tsne_plot
-from .simulation import acid_charge, dcp_default
+from .simulation import PH_SET, T1, T2, acid_charge, dcp_default, heat
 
 SCALE = np.array([np.std(PARAMS[t]) for t in TARGETS])  # SD of pKa and dH over the 145 buffers
 
@@ -110,7 +113,38 @@ def fit_model(name, X_train, Y_train):
 SHAP_DISPLAY = 10            # features shown in the SHAP summary (what fits a 3.5 cm axis)
 
 
-def shap_plot(sv, X, labels, path):
+def q_abs(pka, dh, za, dcp):
+    """Absorption uptake Q (mol/L) = C_T(25 C, 5 % CO2) - 0.2 M, as Q_abs in candidates.py."""
+    return CT(T_ABS, P_ABS, pKb=pka, dHb=dh * 1e3, dCpb=dcp, za=za)[0] - 0.2
+
+
+def dphdt(pka, dh, za, dcp):
+    """|dpH/dT| (K^-1): pH 7.7 at 25 C, closed, heated to 60 C (simulation.heat)."""
+    return (PH_SET - heat(SimpleNamespace(pka=pka, enthalpy=dh, heat_capacity=dcp, za=za), PH_SET)) / (T2 - T1)
+
+
+# objective: (chemical model, plot unit factor, SHAP axis label)
+OBJECTIVES = {"Q": (q_abs, 1, "SHAP value of $Q$ (mol L$^{-1}$)"),
+              "dpHdT": (dphdt, 100, "SHAP value of |dpH/d$T$| (10$^{-2}$ K$^{-1}$)")}
+
+
+def explain_objectives(predict, X, X_train, za, dcp):
+    """SHAP values (n, features, objectives) of Q and |dpH/dT| computed from the predicted (pKa, dH).
+    za and dCp are fixed per buffer, so one permutation explainer per charge type za (background: kmeans of the
+    training buffers, as for the Kernel explainers)."""
+    out = np.zeros((len(X), X.shape[1], len(OBJECTIVES)))
+    masker = shap.maskers.Independent(shap.kmeans(X_train.values, 10).data)
+    for z in np.unique(za):
+        rows = np.flatnonzero(za == z)
+        for k, (name, (model, _, _)) in enumerate(OBJECTIVES.items()):
+            tqdm.write(f"SHAP {name}, za = {z}: {len(rows)} buffers")
+            f = lambda A, model=model, z=z, c=dcp[rows[0]]: np.array(
+                [model(p, h, int(z), c) for p, h in np.asarray(predict(A))[:, :2]])
+            out[rows, :, k] = shap.PermutationExplainer(f, masker, seed=SEED)(X.values[rows], silent=False).values
+    return out
+
+
+def shap_plot(sv, X, labels, path, xlabel="SHAP value"):
     """SHAP beeswarm of the top SHAP_DISPLAY features in the common style (colour: coolwarm)."""
     cmap = plt.get_cmap("coolwarm")
     fig, ax = subplots()
@@ -123,7 +157,7 @@ def shap_plot(sv, X, labels, path):
         c.set_sizes([3])
     for line in ax.lines:
         line.set_linewidth(0.5)
-    ax.set_xlabel("SHAP value", fontsize=8)
+    ax.set_xlabel(xlabel, fontsize=8)
     ax.tick_params(axis="x", labelsize=7, direction="in")
     ax.tick_params(axis="y", labelsize=6)
     cb = colorbar(ax, plt.cm.ScalarMappable(cmap=cmap), "Feature value")
@@ -197,6 +231,13 @@ def run(model):
                 continue
             safe = re.sub(r"[^A-Za-z0-9]+", "_", lab).strip("_")
             (sub_dir / t / f"{rank:02d}_{safe}_{fid}.svg").write_text(Draw.DrawMorganBit(mols[src], fid, bit_infos[src]))
+
+    # SHAP of Q and |dpH/dT| from the predicted (pKa, dH); dCp of the structure-only case (training buffers)
+    bar.set_postfix_str("SHAP of Q, |dpH/dT| (slow)")
+    dcp_pred = np.array([dcp_default(z, i_train) for z in za])
+    shap_obj = explain_objectives(predict, X, X_train, za.to_numpy(), dcp_pred)
+    for k, (obj, (_, unit, xlabel)) in enumerate(OBJECTIVES.items()):
+        shap_plot(unit * shap_obj[:, :, k], X.values, feature_labels, plot_dir / f"shap_{obj}.png", xlabel)
     bar.update()
 
     bar.set_postfix_str("save")
@@ -205,6 +246,7 @@ def run(model):
     for df, cp in ((Y, dcp["actual"]), (pred, dcp["pred"])):  # CO2 per cycle: stored, not plotted
         df["co2_cycle"] = [co2_per_cycle(p, h, z, c) for p, h, z, c in zip(df["pka"], df["enthalpy"], za, cp)]
     np.savez(out / "shap_values.npz", shap_values=shap_values, targets=np.array(TARGETS),
+             shap_objectives=shap_obj, objectives=np.array(list(OBJECTIVES)),
              feature_names=np.array(feature_labels), buffer_names=np.array(X.index))
     pd.concat([pd.DataFrame({"set": np.where(is_test, "test", "train"), "acid_charge": za}, index=X.index),
                Y.add_suffix("_actual"), pred.add_suffix("_pred")], axis=1).rename_axis("name").to_csv(out / "predictions.csv")
