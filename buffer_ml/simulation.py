@@ -17,7 +17,9 @@ Ignored: CO2 loss to the headspace, second ionizable amines, carbamate formation
 Validation with the recorded 25 C pH as starting point (no fitting): SI Table 1 (K2CO3 + buffer, "0.3-0.6 M":
 0.3 M K2CO3 + 0.6 M buffer, the K2CO3 level that best reproduces the recorded initial pH; 0.2 M as sensitivity)
 and SI Table 2 (K2CO3 + AMPD at stated concentrations).
-Output: results/simulation/{simulated_dpHdT.csv, si_tables.csv, sim_vs_measured.png}
+Chemical models: Q (absorption uptake, equilibrium.CT) and -dpH/dT (heat, this module); run() validates both with
+literature parameters against the measurements.
+Output: results/simulation/{chemical_model.csv, si_tables.csv, chemical_model_vs_measured.png}
 """
 from functools import cache, partial
 from types import SimpleNamespace
@@ -32,6 +34,7 @@ from tqdm import tqdm
 
 from .config import DATABASE_CSV, EXPERIMENTS_XLSX, RESULTS
 from .data import ionization_site
+from .equilibrium import CT, P_ABS, T_ABS
 from .plots import COLORS, subplots
 from .utils import root
 
@@ -135,56 +138,48 @@ def measured_neg_dphdt():
 
 
 def run():
-    """Validate the -dpH/dT model against the measurements and SI tables; writes OUT/."""
+    """Validate the chemical models (Q: equilibrium.CT, -dpH/dT: heat) with literature (pKa, dH, dCp) against the
+    measurements (figure: Q and -dpH/dT, chemical model vs measured) and the SI tables (table only); writes OUT/."""
+    from .delta_learning import equilibrium_capacity      # measured Q; local import: delta_learning imports this module
     OUT.mkdir(parents=True, exist_ok=True)
     db = pd.read_csv(DATABASE_CSV)
     db["za"] = [acid_charge(n, s) for n, s in zip(db.name, db.smiles)]
     db["heat_capacity"] = [h if np.isfinite(h) else dcp_default(z) for h, z in zip(db.heat_capacity, db.za)]
     rows = []
     buffers = [SimpleNamespace(**r) for r in db.to_dict("records")]
-    for b in tqdm(buffers, desc="simulation", leave=False):
+    for b in tqdm(buffers, desc="chemical model", leave=False):
         s = root(lambda x, b=b: charge(PH_SET, T1, b, x), -5, 5)
         pH0 = root(lambda p, b=b: charge(p, T1, b, 0.0), -1, 15)
         pH60 = heat(b, PH_SET)
-        rows.append({"name": b.name, "acid_charge": b.za, "pH_initial": pH0, "HCl_M": s, "pH_60C": pH60,
-                         "sim_neg_dpHdT": (PH_SET - pH60) / (T2 - T1), "db_neg_dpHdT": -b.dph_dt})
+        q = CT(T_ABS, P_ABS, pKb=b.pka, dHb=b.enthalpy * 1e3, dCpb=b.heat_capacity, za=b.za)[0] - C_CARB
+        rows.append({"name": b.name, "acid_charge": b.za, "Q_chem": q, "pH_initial": pH0, "HCl_M": s, "pH_60C": pH60,
+                     "neg_dpHdT_chem": (PH_SET - pH60) / (T2 - T1)})
     df = pd.DataFrame(rows)
-    df["measured"] = df.name.map(measured_neg_dphdt())
-    df.to_csv(OUT / "simulated_dpHdT.csv", index=False)
-
-    m = df.dropna(subset=["measured"])
-    rho = {col: spearmanr(m[col], m.measured)[0] for col in ("sim_neg_dpHdT", "db_neg_dpHdT")}
-    tqdm.write(f"simulation: Spearman vs measured -dpH/dT ({len(m)} buffers): simulation {rho['sim_neg_dpHdT']:+.2f}, "
-               f"database {rho['db_neg_dpHdT']:+.2f}")
+    df["Q_meas"] = df.name.map(equilibrium_capacity())
+    df["neg_dpHdT_meas"] = df.name.map(measured_neg_dphdt())
+    df.to_csv(OUT / "chemical_model.csv", index=False)
 
     B = {b.name: b for b in buffers}
-    si = [{"table": 1, "name": n, "K2CO3": 0.3, "buf": C_BUF, "pH25": p25, "dpH_meas": p25 - p60, "dpH_sim": p25 - heat(B[n], p25, 0.3),
-               "dpH_sim_02M": p25 - heat(B[n], p25, 0.2), "dpH_db": -B[n].dph_dt * (T2 - T1)} for n, (p25, p60) in SI_TABLE1.items()]
-    si += [{"table": 2, "name": "AMPD", "K2CO3": c, "buf": cb, "pH25": p25, "dpH_meas": p25 - p60, "dpH_sim": p25 - heat(B["AMPD"], p25, c, cb)}
+    si = [{"table": 1, "name": n, "K2CO3": 0.3, "buf": C_BUF, "pH25": p25, "dpH_meas": p25 - p60, "dpH_chem": p25 - heat(B[n], p25, 0.3),
+               "dpH_chem_02M": p25 - heat(B[n], p25, 0.2)} for n, (p25, p60) in SI_TABLE1.items()]
+    si += [{"table": 2, "name": "AMPD", "K2CO3": c, "buf": cb, "pH25": p25, "dpH_meas": p25 - p60, "dpH_chem": p25 - heat(B["AMPD"], p25, c, cb)}
            for c, cb, p25, p60 in SI_TABLE2]
-    si = pd.DataFrame(si); si.to_csv(OUT / "si_tables.csv", index=False)
-    t1, t2 = si[si.table == 1], si[si.table == 2]
+    pd.DataFrame(si).to_csv(OUT / "si_tables.csv", index=False)
 
-    fig, (ax, ax2) = subplots(1, 2)
-    mx, my, mdb = 100 * m.measured, 100 * m.sim_neg_dpHdT, 100 * m.db_neg_dpHdT        # 10^-2 K^-1
-    ax.scatter(mx, mdb, s=12, facecolors="white", edgecolors="0.5", lw=0.5, label="Database")
-    ax.scatter(mx, my, s=12, color=COLORS[0], edgecolor="black", lw=0.3, label="Simulation")
-    lim = [1.2, max(mx.max(), my.max(), mdb.max()) + 0.2]
-    ax.plot(lim, lim, "k--", lw=0.6, zorder=0); ax.set(xlim=lim, ylim=lim)
-    ax.set(xlabel="$-$dpH/d$T_\\mathrm{meas}$ (10$^{-2}$ K$^{-1}$)", ylabel="$-$dpH/d$T_\\mathrm{calc}$ (10$^{-2}$ K$^{-1}$)")
-    ax.legend(loc="lower right")
-    adjust_text([ax.text(x, y, n, fontsize=4) for n, x, y in zip(m["name"], mx, my)], x=np.r_[mx, mx], y=np.r_[my, mdb],
-                ax=ax, arrowprops={"arrowstyle": "-", "color": "0.5", "lw": 0.3})
-    ax2.scatter(t1.dpH_meas, t1.dpH_db, s=12, facecolors="white", edgecolors="0.5", lw=0.5, label="Database")
-    ax2.scatter(t1.dpH_meas, t1.dpH_sim, s=12, color=COLORS[0], edgecolor="black", lw=0.3, label="Simulation")
-    ax2.scatter(t2.dpH_meas, t2.dpH_sim, s=12, marker="s", color=COLORS[1], edgecolor="black", lw=0.3,
-                label="Simulation, AMPD")
-    lim2 = [0.2, max(si[["dpH_meas", "dpH_sim"]].max().max(), t1.dpH_db.max()) + 0.05]
-    ax2.plot(lim2, lim2, "k--", lw=0.6, zorder=0); ax2.set(xlim=lim2, ylim=lim2)
-    ax2.set(xlabel="ΔpH$_\\mathrm{meas}$ (25→60 °C)", ylabel="ΔpH$_\\mathrm{calc}$ (25→60 °C)")
-    ax2.legend(loc="lower right")
-    adjust_text([ax2.text(x, y, n, fontsize=4) for n, x, y in zip(t1["name"], t1.dpH_meas, t1.dpH_sim)],
-                x=np.r_[t1.dpH_meas, t1.dpH_meas, t2.dpH_meas], y=np.r_[t1.dpH_sim, t1.dpH_db, t2.dpH_sim], ax=ax2,
-                arrowprops={"arrowstyle": "-", "color": "0.5", "lw": 0.3})
-    fig.savefig(OUT / "sim_vs_measured.png")
+    fig, axes = subplots(1, 2)
+    panels = [("Q", 1, "$Q$", "(mol L$^{-1}$)"), ("neg_dpHdT", 100, "$-$dpH/d$T$", "(10$^{-2}$ K$^{-1}$)")]
+    for ax, (k, u, sym, unit) in zip(axes, panels):
+        m = df.dropna(subset=[f"{k}_meas"])
+        x, y = u * m[f"{k}_meas"].to_numpy(), u * m[f"{k}_chem"].to_numpy()
+        rho = spearmanr(x, y)[0]
+        rmse = np.sqrt(np.mean((y - x) ** 2))
+        tqdm.write(f"chemical model vs measured {k} ({len(m)} buffers): Spearman {rho:+.2f}, RMSE {rmse / u:.3g}")
+        ax.scatter(x, y, s=12, color=COLORS[0], edgecolor="black", lw=0.3)
+        lo, hi = min(x.min(), y.min()), max(x.max(), y.max())
+        lim = [lo - 0.08 * (hi - lo), hi + 0.08 * (hi - lo)]
+        ax.plot(lim, lim, "k--", lw=0.6, zorder=0); ax.set(xlim=lim, ylim=lim)
+        ax.set(xlabel=f"{sym}$_\\mathrm{{meas}}$ {unit}", ylabel=f"{sym}$_\\mathrm{{chem}}$ {unit}")
+        adjust_text([ax.text(a, b, n, fontsize=4) for n, a, b in zip(m["name"], x, y)], x=x, y=y,
+                    ax=ax, arrowprops={"arrowstyle": "-", "color": "0.5", "lw": 0.3})
+    fig.savefig(OUT / "chemical_model_vs_measured.png")
     plt.close(fig)

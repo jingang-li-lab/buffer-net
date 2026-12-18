@@ -60,7 +60,7 @@ results/                outputs (written by main.py)
   ml/<model>/               predictions.csv, shap_values.npz, plots/, substructures/<target>/
   ml/comparison/            rmse.png, violin_residuals.png, ape.png, taylor.png, rmse.csv
   ml/ablation/              <model>.csv, <model>.png, all_models.csv
-  simulation/               simulated_dpHdT.csv, si_tables.csv, sim_vs_measured.png
+  simulation/               chemical_model.csv, si_tables.csv, chemical_model_vs_measured.png
   delta_learning/           parity_{Q,D}.png, learning_curve_{Q,D}.png, pareto_*.png, predictions{,_structure}.csv, cache.pkl
 docs/                   supplementary notes (parameters and equations): SI_ml_delta_learning.typ / .pdf
 legacy/                 archived earlier code, data and figures (see legacy/README.md)
