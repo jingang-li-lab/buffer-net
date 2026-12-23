@@ -54,9 +54,10 @@
 
 Code: `buffer_ml/data.py`, `buffer_ml/ml.py`, `buffer_ml/equilibrium.py`, `buffer_ml/compare.py` and
 `buffer_ml/ablation.py` (Note A); `buffer_ml/candidates.py`, `buffer_ml/simulation.py` and
-`buffer_ml/delta_learning.py` (Note B). Shared settings are in `buffer_ml/config.py`. Run everything with
-`uv run main.py`; the delta-learning stage caches its results (results/delta\_learning/cache.pkl) and is
-recomputed with `uv run main.py delta --recompute`.
+`buffer_ml/delta_learning.py` (Note B). Shared settings are in `buffer_ml/config.py`, shared figure helpers in
+`buffer_ml/plots.py`. Run everything with `uv run main.py`. The delta-learning stage caches its results
+(results/delta\_learning/cache.pkl); it recomputes them when a file in data/ is newer than the cache, and after
+a change of the code it has to be told to with `uv run main.py delta --recompute`.
 Software: Python with RDKit 2026.03.3, XGBoost 3.2.0, scikit-learn 1.9.0, SciPy 1.17.1, SHAP 0.52.0.
 Equations are labelled (SA·) and (SB·) so that they do not collide with the numbering of the existing Notes.
 
@@ -142,17 +143,24 @@ SD of the training set; the predictions are transformed back.
   [Elastic net], [`ElasticNet`: α = 5 × 10⁻³, l1\_ratio = 0.1, max\_iter 10⁵, random\_state 42],
 )
 
-The SVR and elastic-net settings minimise the 5-fold CV RMSE (Eq. SA12; shuffled, seed 11) on the training
-set over a grid (SVR: kernel ∈ {RBF, linear}, C ∈ {0.1, 0.3, 1, 3, 10, 30, 100}, γ ∈ {"scale", 0.01, 0.03};
-elastic net: α ∈ 13 log-spaced values in [10⁻⁵, 10⁻¹], l1\_ratio ∈ {0.1, 0.3, 0.5, 0.7, 0.9, 1.0});
-the test set is not used.
+*Ablation.* The two or three most influential hyperparameters of each model are varied over three values
+each, in all combinations (full factorial; `buffer_ml/ablation.py`). All other parameters stay at the values
+above. In the ablation every model, XGBoost included, is fitted per target on standardised targets. For each
+combination the train and test RMSE (Eq. SA12) on the same split, the corresponding $R^2$, the gap between
+test and train RMSE and the 5-fold CV RMSE on the training set (shuffled, seed 11) are written to
+results/ml/ablation/\<model\>.csv. The hyperparameters are judged by the CV RMSE, which does not use the test set.
 
-*Ablation.* Each model's hyperparameters are varied one at a time over three values with the others fixed
-at the values above (`buffer_ml/ablation.py`; for XGBoost: n\_estimators {50, 100, 300}, max\_depth
-{3, 5, 7}, learning\_rate {0.03, 0.1, 0.3}, subsample {0.6, 0.8, 1}, colsample\_bytree {0.3, 0.6, 1},
-reg\_lambda {0.1, 1, 10}). Here every model, XGBoost included, is fitted per target on standardised targets.
-Train and test RMSE (Eq. SA12) on the same split and the 5-fold CV RMSE on the training set are reported
-in results/ml/ablation/.
+#tbl((auto, 1fr, auto, auto, auto),
+  [Model], [Grid (values used above in bold)], [Combinations], [CV RMSE, used], [CV RMSE, lowest],
+  [XGBoost], [max\_depth {3, 5, *7*}; learning\_rate {0.03, *0.1*, 0.3}; reg\_lambda {0.1, 1, *10*}], [27], [0.530], [0.525],
+  [Random forest], [n\_estimators {50, 100, *200*}; max\_depth {3, 5, *10*}; min\_samples\_leaf {*1*, 3, 5}], [27], [0.558], [0.558],
+  [SVR], [C {1, *10*, 100}; γ {*0.03*, 0.1, 0.3}], [9], [0.526], [0.526],
+  [GPR], [kernel {*Matérn 2.5*, RBF, Matérn 0.5}; optimiser restarts {*0*, 5, 10}], [9], [0.512], [0.512],
+  [Elastic net], [α {5 × 10⁻⁴, 10⁻³, *5 × 10⁻³*}; l1\_ratio {0.01, 0.05, *0.1*}], [9], [0.502], [0.502],
+)
+
+The settings used have the lowest CV RMSE of their grid for four models, and are within 0.005 of it for XGBoost.
+In every grid they also have the lowest test RMSE.
 
 *Buffer charge type.* Let $z_a$ be the charge of the acid form HA; the base A then carries $z_a - 1$.
 $z_a$ follows from the structure and is not predicted:
@@ -212,8 +220,9 @@ choice matters little. At 25 °C the ΔCp° term of Eq. SA4 vanishes, so the abs
 does not depend on ΔCp° at all. For the 140 buffers with a literature ΔCp°, replacing it by the class mean
 changes the modelled −dpH/dT of Note B by 0.00029 K⁻¹ on average (maximum 0.0023 K⁻¹), against 0.00034 K⁻¹
 for the overall mean (−54.8) and 0.00037 K⁻¹ for ΔCp° = 0; the SD of the modelled −dpH/dT over the
-database is 0.0054 K⁻¹. A ΔH° error of 1 kJ mol⁻¹ shifts it by about 0.0004 K⁻¹, so the ML error in ΔH°
-(test MAE 3.3 kJ mol⁻¹) dominates.
+database is 0.0054 K⁻¹. A ΔH° error of 1 kJ mol⁻¹ shifts it by about 0.0004 K⁻¹ for buffers with pKa 7–10
+(0.0002 K⁻¹ on average over all 140), so the ML error in ΔH° (test MAE 3.3 kJ mol⁻¹) matters more than the
+choice of ΔCp°.
 
 *CO2 solubility.* The CO2 solubility follows a Henry's law of the Versteeg type:
 
@@ -282,8 +291,23 @@ $)
 The RMSE is dimensionless (in units of the dataset SD). On the 29 test buffers XGBoost has a mean absolute
 error of 0.60 in pKa and 3.3 kJ mol⁻¹ in ΔH°.
 
+*Figures.* results/ml/comparison/ compares the five models (train and test RMSE, violin plot of the residuals,
+relative error against pKa, Taylor diagram of the test set). For each model, results/ml/\<model\>/plots/ holds
+parity plots of pKa and ΔH° and t-SNE maps of the train and test buffers. The maps embed the presence or absence
+of all substructures (no frequency filter; Jaccard distance, perplexity 20, seed 11; ammonia omitted); the marker
+gives the buffer type and the colour the per-buffer error of the (pKa, ΔH°) vector.
+
 *Interpretation.* SHAP values for pKa and ΔH° come from TreeSHAP (`shap.TreeExplainer`) on all 145 buffers.
 The 32 substructures with the largest mean |SHAP| are drawn for each target (results/ml/xgboost/substructures/).
+
+SHAP values are also computed for the two performance quantities of Note B, evaluated on the predicted
+thermodynamics: $Q(hat("p"K_a), hat(Delta H)^degree)$ (Eq. SB2) and $D(hat("p"K_a), hat(Delta H)^degree)$ (Eq. SB3).
+The explained function is the structure model followed by the chemical model, so the attributions refer to the
+same substructure features. It uses permutation SHAP (`shap.PermutationExplainer`, seed 11) with 10 k-means centres
+of the training buffers as background. $z_a$ and ΔCp° (class mean of the training buffers, Eq. SA5) are fixed per
+buffer, so one explainer is built for each charge type. $Q$ at 25 °C does not depend on ΔH°, hence its
+attributions reflect the pKa model alone. The plots (shap\_Q.png, shap\_dpHdT.png) show the ten features with the
+largest mean |SHAP|.
 
 #line(length: 100%, stroke: 0.5pt)
 
@@ -323,7 +347,7 @@ measured at 25 and 60 °C, and D = (pH₂₅ − pH₆₀)/35 K = −dpH/dT, com
   [AMPD], [0.520], [2.240], [yes],
   [AMP], [0.558], [1.591], [yes],
   [BTP], [0.462], [2.023], [no],
-  [Glycine], [0.131], [1.532], [yes],
+  [Glycine], [0.131], [1.531], [yes],
   [AEPD], [0.494], [1.957], [yes],
   [Meglumine], [0.488], [0.934], [no],
   [MDEA], [0.451], [1.751], [yes],
@@ -432,6 +456,30 @@ The calculation runs in two steps:
 
 Both steps use Brent's method. Carbamate formation, CO2 loss to the headspace, second ionisable groups and
 volume change are neglected.
+
+*Check of the chemical models.* Before any correction, both models are compared with the measurements using
+literature parameters (`buffer_ml/simulation.py`; results/simulation/). Over the eight measured database buffers:
+
+#tbl((auto, auto, auto, auto),
+  [Quantity], [Spearman ρ], [RMSE], [Mean (model − measured)],
+  [$Q$ (mol L⁻¹)], [0.95], [0.088], [−0.054],
+  [$D$ (10⁻² K⁻¹)], [0.43], [0.28], [−0.04],
+)
+
+The regeneration model is also compared with the pH values recorded at 25 and 60 °C in Tables 1 and 2 of the
+Supplementary Information. Here the calculation starts from the recorded 25 °C pH instead of 7.7, with no
+fitted parameter, and the quantity is ΔpH = pH₂₅ − pH₆₀. For Table 1 (K2CO3 + 0.6 M buffer) 0.3 M K2CO3 is
+used, the level that best reproduces the recorded initial pH; 0.2 M is given as a sensitivity.
+
+#tbl((auto, auto, auto, auto, auto),
+  [Data], [Solutions], [Spearman ρ], [RMSE (pH units)], [Mean (model − measured)],
+  [Table 1, 0.3 M K2CO3], [8], [0.83], [0.16], [+0.14],
+  [Table 1, 0.2 M K2CO3], [8], [0.71], [0.19], [+0.18],
+  [Table 2 (K2CO3 + AMPD)], [9], [0.92], [0.16], [+0.15],
+)
+
+The model follows the trends in $Q$ well and those in $D$ only partly, which is why the discrepancy is learned
+from the data.
 
 *Statistical model.* For each objective $k in \{Q, D\}$ and buffer $i$:
 
@@ -588,7 +636,11 @@ D = 2.04 × 10⁻² K⁻¹ (model 1.92, measured 2.24).
   [TEA 0.108, DMMEA 0.105, TMA 0.091, DEEA 0.071, 2-aminobutan-1-ol 0.071],
 )
 
-*Outputs* (results/delta\_learning/):
+*Outputs* of the check of the chemical models (results/simulation/): chemical\_model.csv (model $Q$, initial pH,
+added HCl, pH at 60 °C and $D$ of all 145 buffers, with the measured values), si\_tables.csv and
+chemical\_model\_vs\_measured.png.
+
+*Outputs* of the delta learning (results/delta\_learning/):
 
 - parity\_Q.png, parity\_D.png: measured vs. predicted from structure (ML), alone and corrected; the correction is
   fitted without AMPD, which is predicted out of sample;
